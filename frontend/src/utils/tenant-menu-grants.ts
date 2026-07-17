@@ -33,9 +33,9 @@ export function formatTenantMenuGrantLabel(menu: TenantMenuGrantNode): string {
   return menu.name
 }
 
-export function getTenantMenuGrantSyncActions(): string[] {
+export function getTenantMenuGrantUpdateActions(): string[] {
   return [
-    '更新租户可用菜单和按钮权限范围',
+    '更新租户可用功能和按钮权限范围',
     '自动补齐已选菜单所需的父级菜单',
     '从租户角色中移除已撤回的菜单权限',
   ]

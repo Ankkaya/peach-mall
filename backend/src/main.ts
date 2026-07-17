@@ -12,11 +12,13 @@ import { SystemSettingsModule } from './domains/system-settings/system-settings.
 import { UploadRecordsModule } from './domains/upload-records/upload-records.module';
 import { UsersModule } from './domains/users/users.module';
 import { PlatformAuthModule } from './domains/platform-auth/platform-auth.module';
+import { PlatformAccountsModule } from './domains/platform-accounts/platform-accounts.module';
 import { SaasModule } from './domains/saas/saas.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { OperationLogInterceptor } from './common/interceptors/operation-log.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { PrismaService } from './infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
+import { TenantPrismaService } from './infrastructure/prisma/tenant-prisma.service';
 
 function isTruthyEnv(value: string | undefined, defaultValue = false): boolean {
   if (value === undefined || value === '') {
@@ -110,8 +112,11 @@ async function bootstrap() {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   // 全局操作审计拦截器
-  const prismaService = app.get(PrismaService);
-  app.useGlobalInterceptors(new OperationLogInterceptor(prismaService));
+  const platformPrismaService = app.get(PlatformPrismaService);
+  const tenantPrismaService = app.get(TenantPrismaService);
+  app.useGlobalInterceptors(
+    new OperationLogInterceptor(tenantPrismaService, platformPrismaService),
+  );
 
   const enableSwagger = isTruthyEnv(process.env.ENABLE_SWAGGER, process.env.NODE_ENV !== 'production');
   if (enableSwagger) {
@@ -126,6 +131,7 @@ async function bootstrap() {
       include: [
         AuthModule,
         PlatformAuthModule,
+        PlatformAccountsModule,
         SaasModule,
         DictionariesModule,
         UsersModule,
@@ -144,8 +150,8 @@ async function bootstrap() {
     });
   }
 
-  // 获取 PrismaService，确保数据库连接成功（已在上方声明）
-  app.get(PrismaService);
+  // 获取平台数据边界，确保底层数据库连接已成功初始化。
+  app.get(PlatformPrismaService);
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

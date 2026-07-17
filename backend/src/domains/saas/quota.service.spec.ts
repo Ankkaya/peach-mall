@@ -10,16 +10,8 @@ describe('QuotaService', () => {
   }) {
     const userLimit = overrides && 'userLimit' in overrides ? overrides.userLimit : 2;
     const storageLimitBytes = overrides && 'storageLimitBytes' in overrides ? overrides.storageLimitBytes : 100;
-    const prisma = {
+    const tenantPrisma = {
       requireTenantId: jest.fn().mockReturnValue(1),
-      tenantSubscription: {
-        findFirst: jest.fn().mockResolvedValue({
-          plan: {
-            userLimit,
-            storageLimitBytes,
-          },
-        }),
-      },
       user: {
         count: jest.fn().mockResolvedValue(overrides?.activeUsers ?? 2),
       },
@@ -29,19 +21,34 @@ describe('QuotaService', () => {
         }),
       },
     };
+    const platformPrisma = {
+      tenantSubscription: {
+        findFirst: jest.fn().mockResolvedValue({
+          plan: {
+            userLimit,
+            storageLimitBytes,
+          },
+        }),
+      },
+    };
 
     return {
-      service: new QuotaService(prisma as any),
-      prisma,
+      service: new QuotaService(tenantPrisma as any, platformPrisma as any),
+      tenantPrisma,
+      platformPrisma,
     };
   }
 
   it('rejects tenant user creation when the active user count has reached the limit', async () => {
-    const { service, prisma } = createService({ userLimit: 2, activeUsers: 2 });
+    const { service, tenantPrisma, platformPrisma } = createService({ userLimit: 2, activeUsers: 2 });
 
     await expect(service.assertCanCreateUser()).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.user.count).toHaveBeenCalledWith({
+    expect(tenantPrisma.user.count).toHaveBeenCalledWith({
       where: { tenantId: 1, deletedAt: null },
+    });
+    expect(platformPrisma.tenantSubscription.findFirst).toHaveBeenCalledWith({
+      where: { tenantId: 1, deletedAt: null },
+      include: { plan: true },
     });
   });
 
@@ -52,10 +59,10 @@ describe('QuotaService', () => {
   });
 
   it('rejects uploads when the new files would exceed the storage quota', async () => {
-    const { service, prisma } = createService({ storageLimitBytes: 100, usedBytes: 90 });
+    const { service, tenantPrisma } = createService({ storageLimitBytes: 100, usedBytes: 90 });
 
     await expect(service.assertCanUploadBytes(20)).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.uploadRecord.aggregate).toHaveBeenCalledWith({
+    expect(tenantPrisma.uploadRecord.aggregate).toHaveBeenCalledWith({
       where: {
         tenantId: 1,
         status: { not: 'deleted' },

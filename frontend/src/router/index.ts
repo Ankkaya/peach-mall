@@ -4,6 +4,7 @@ import { APP_TITLE } from '@/constants/app'
 
 const PLATFORM_HOME_CANDIDATES = [
   { path: '/platform/tenants', permission: 'platform:tenant:view' },
+  { path: '/platform/accounts', permission: 'platform:account:view' },
   { path: '/platform/menus', permission: 'platform:menu:view' },
   { path: '/platform/plans', permission: 'platform:plan:view' },
   { path: '/platform/subscriptions', permission: 'platform:subscription:view' },
@@ -105,6 +106,12 @@ const router = createRouter({
       redirect: '/platform/tenants',
       meta: { platform: true, title: '平台控制台' },
       children: [
+        {
+          path: 'accounts',
+          name: 'platform-accounts',
+          component: () => import('@/views/platform/accounts/index.vue'),
+          meta: { platform: true, title: '平台账号', permission: 'platform:account:view' }
+        },
         {
           path: 'tenants',
           name: 'platform-tenants',

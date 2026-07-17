@@ -4,7 +4,6 @@ import naive from 'naive-ui'
 import App from './App.vue'
 import router from './router'
 import { useThemeStore } from './store/modules/theme'
-import AppDataTable from './components/common/AppDataTable'
 import './styles/reset.css'
 import './style.css'
 
@@ -14,7 +13,6 @@ const pinia = createPinia()
 app.use(pinia)
 app.use(router)
 app.use(naive)
-app.component('NDataTable', AppDataTable)
 
 // 初始化主题（必须在 mount 之前，确保 CSS 变量先设置好）
 const themeStore = useThemeStore()

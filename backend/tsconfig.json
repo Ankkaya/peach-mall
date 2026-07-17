@@ -54,5 +54,7 @@
       "@/printer-configs/*": ["src/domains/printer-configs/*"],
       "@/printers/*": ["src/domains/printers/*"]
     }
-  }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "prisma", "test"]
 }

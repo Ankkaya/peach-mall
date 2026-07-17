@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 
 type TenantWithSubscription = {
   id: number;
@@ -15,19 +15,26 @@ type TenantWithSubscription = {
 
 @Injectable()
 export class TenantAccessService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PlatformPrismaService) {}
 
   async assertTenantUsable(tenantId: number): Promise<void> {
-    const tenant = await this.prisma.tenant.findFirst({
-      where: { id: tenantId },
-      include: {
-        subscription: {
-          include: {
-            plan: true,
+    const tenant = await this.prisma.runWithTenantBypass(
+      {
+        caller: 'TenantAccessService.assertTenantUsable',
+        reason: 'Validate tenant lifecycle and subscription before tenant authentication',
+        affectedModels: ['Tenant', 'TenantSubscription'],
+      },
+      (client) => client.tenant.findFirst({
+        where: { id: tenantId },
+        include: {
+          subscription: {
+            include: {
+              plan: true,
+            },
           },
         },
-      },
-    }) as TenantWithSubscription | null;
+      }),
+    ) as TenantWithSubscription | null;
 
     if (!tenant || tenant.deletedAt) {
       throw new NotFoundException('租户不存在或已删除');

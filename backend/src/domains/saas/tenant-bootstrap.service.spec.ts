@@ -18,6 +18,9 @@ describe('TenantBootstrapService', () => {
       tenantSubscription: {
         create: jest.fn().mockResolvedValue({ id: 1 }),
       },
+      tenantMenuGrant: {
+        createMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
       role: {
         create: jest
           .fn()
@@ -52,15 +55,20 @@ describe('TenantBootstrapService', () => {
       saasPlan: {
         findFirst: jest.fn().mockResolvedValue({ id: 3, code: 'free', durationDays: 365 }),
       },
+      systemMenu: {
+        findMany: jest.fn().mockResolvedValue([{ id: 20 }, { id: 21 }]),
+      },
       $transaction: jest.fn(async (callback) => callback(tx)),
+      runWithTenantBypass: jest.fn(),
     };
+    prisma.runWithTenantBypass.mockImplementation((_metadata, callback) => callback(prisma));
     const service = new TenantBootstrapService(prisma as any);
 
     return { service, tx, prisma };
   }
 
   it('generates a tenant code when creating a tenant', async () => {
-    const { service, tx } = createService();
+    const { service, tx, prisma } = createService();
     const hashSpy = jest.spyOn(require('bcrypt'), 'hash').mockResolvedValue('hashed-password');
 
     await service.createTenant({
@@ -75,6 +83,13 @@ describe('TenantBootstrapService', () => {
         code: expect.stringMatching(/^tenant_[a-z0-9]{8}$/),
       }),
     });
+    expect(prisma.runWithTenantBypass).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caller: 'TenantBootstrapService.createTenant',
+        affectedModels: expect.arrayContaining(['Tenant', 'User', 'Role', 'TenantMenuGrant']),
+      }),
+      expect.any(Function),
+    );
 
     hashSpy.mockRestore();
   });

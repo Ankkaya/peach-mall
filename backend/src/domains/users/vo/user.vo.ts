@@ -17,6 +17,9 @@ export class UserVo {
   @ApiProperty({ description: '头像地址', nullable: true })
   avatarUrl: string | null;
 
+  @ApiProperty({ description: '是否启用' })
+  isEnabled: boolean;
+
   @ApiProperty({ description: '创建时间' })
   createdAt: Date;
 
@@ -30,6 +33,7 @@ export class UserVo {
       email: entity.email,
       name: entity.name,
       avatarUrl: entity.avatarUrl || null,
+      isEnabled: entity.isEnabled,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };

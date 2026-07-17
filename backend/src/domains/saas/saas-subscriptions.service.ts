@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 import { toSubscriptionVo } from './saas-presenter';
 
 @Injectable()
 export class SaasSubscriptionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PlatformPrismaService) {}
 
   async findAll() {
     const subscriptions = await this.prisma.tenantSubscription.findMany({

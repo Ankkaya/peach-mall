@@ -12,6 +12,7 @@ import { SaasMenusService } from './saas-menus.service';
 import { SaasTenantsService } from './saas-tenants.service';
 import { SaasSubscriptionsService } from './saas-subscriptions.service';
 import { TenantBootstrapService } from './tenant-bootstrap.service';
+import { TenantAdminsService } from './tenant-admins.service';
 
 @Module({
   imports: [PlatformAuthModule, IconAssetsModule, QuotaModule],
@@ -23,6 +24,7 @@ import { TenantBootstrapService } from './tenant-bootstrap.service';
     SaasTenantsService,
     SaasSubscriptionsService,
     TenantBootstrapService,
+    TenantAdminsService,
   ],
   exports: [QuotaModule, TenantAccessService],
 })

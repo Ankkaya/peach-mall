@@ -1,5 +1,5 @@
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { IconAssetsService } from '@/infrastructure/icon-assets/icon-assets.service';
 import { QuotaService } from '@/domains/saas/quota.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -10,7 +10,7 @@ import * as bcrypt from 'bcrypt';
 @Injectable()
 export class UsersService {
   constructor(
-    private prisma: PrismaService,
+    private prisma: TenantPrismaService,
     private readonly iconAssetsService: IconAssetsService,
     private readonly quotaService: QuotaService,
   ) {}
@@ -59,7 +59,8 @@ export class UsersService {
     return this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         username,
-        deletedAt: null 
+        deletedAt: null,
+        isEnabled: true,
       }),
     });
   }
@@ -68,7 +69,7 @@ export class UsersService {
     return this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         email,
-        deletedAt: null 
+        deletedAt: null,
       }),
     });
   }
@@ -78,16 +79,12 @@ export class UsersService {
     const user = await this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         id,
-        deletedAt: null 
+        deletedAt: null,
+        isEnabled: true,
       }),
       include: {
         roles: {
           where: { tenantId, deletedAt: null },
-          include: {
-            menus: {
-              where: { tenantId, deletedAt: null, isTenantGranted: true },
-            },
-          },
         },
       },
     });
@@ -274,11 +271,6 @@ export class UsersService {
       include: {
         roles: {
           where: { tenantId, deletedAt: null },
-          include: {
-            menus: {
-              where: { tenantId, deletedAt: null, isTenantGranted: true },
-            },
-          },
         },
       },
     });
@@ -302,8 +294,6 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('用户不存在');
     }
-
-    await this.ensureTenantRoles(roleIds);
 
     return this.prisma.user.update({
       where: this.prisma.withTenantWhere({ id: userId }),
@@ -343,7 +333,6 @@ export class UsersService {
 
   // 获取用户菜单（聚合所有角色的菜单）
   async getUserMenus(userId: number, format: string = 'tree') {
-    const tenantId = this.prisma.requireTenantId();
     const user = await this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         id: userId,
@@ -351,17 +340,8 @@ export class UsersService {
       }),
       include: {
         roles: {
-          where: { tenantId, deletedAt: null },
-          include: {
-            menus: {
-              where: { tenantId, deletedAt: null, isTenantGranted: true },
-              include: {
-                children: {
-                  where: { tenantId, deletedAt: null, isTenantGranted: true },
-                },
-              },
-            },
-          },
+          where: { deletedAt: null },
+          select: { id: true, code: true },
         },
       },
     });
@@ -370,18 +350,28 @@ export class UsersService {
       throw new NotFoundException('用户不存在');
     }
 
-    // 获取所有角色的菜单并去重
+    const grants = user.roles.some((role) => role.code === 'admin')
+      ? await this.prisma.tenantMenuGrant.findMany({
+          where: { systemMenu: { is: { deletedAt: null, isEnabled: true } } },
+          include: { systemMenu: true },
+          orderBy: { systemMenu: { order: 'asc' } },
+        })
+      : await this.prisma.roleMenuGrant.findMany({
+          where: {
+            roleId: { in: user.roles.map((role) => role.id) },
+            systemMenu: { is: { deletedAt: null, isEnabled: true } },
+          },
+          include: { systemMenu: true },
+          orderBy: { systemMenu: { order: 'asc' } },
+        });
     const menuSet = new Map<number, any>();
-
-    for (const role of user.roles) {
-      for (const menu of role.menus) {
-        if (!menuSet.has(menu.id)) {
-          menuSet.set(menu.id, menu);
-        }
-      }
+    for (const grant of grants) {
+      menuSet.set(grant.systemMenuId, {
+        ...grant.systemMenu,
+        isTenantGranted: true,
+      });
     }
-
-    const menus = Array.from(menuSet.values());
+    const menus = [...menuSet.values()];
 
     // 根据格式返回
     if (format === 'flat') {
@@ -447,21 +437,4 @@ export class UsersService {
     };
   }
 
-  private async ensureTenantRoles(roleIds: number[]) {
-    const uniqueIds = Array.from(new Set(roleIds));
-    if (uniqueIds.length === 0) {
-      return;
-    }
-
-    const count = await this.prisma.role.count({
-      where: this.prisma.withTenantWhere({
-        id: { in: uniqueIds },
-        deletedAt: null,
-      }),
-    });
-
-    if (count !== uniqueIds.length) {
-      throw new NotFoundException('部分角色不存在或已删除');
-    }
-  }
 }

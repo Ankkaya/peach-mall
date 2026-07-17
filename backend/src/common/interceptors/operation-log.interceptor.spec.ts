@@ -20,7 +20,7 @@ describe('OperationLogInterceptor', () => {
         create: jest.fn().mockResolvedValue({}),
       },
     } as any;
-    const interceptor = new OperationLogInterceptor(prisma);
+    const interceptor = new OperationLogInterceptor(prisma, {} as any);
     const request = {
       method: 'PATCH',
       originalUrl: '/api/users/12?debug=true',
@@ -63,16 +63,18 @@ describe('OperationLogInterceptor', () => {
   });
 
   it('records platform write operations in platform operation logs without tenant scope', async () => {
-    const prisma = {
+    const tenantPrisma = {
       withTenantData: jest.fn((data) => ({ ...data, tenantId: 1 })),
       operationLog: {
         create: jest.fn().mockResolvedValue({}),
       },
+    } as any;
+    const platformPrisma = {
       platformOperationLog: {
         create: jest.fn().mockResolvedValue({}),
       },
     } as any;
-    const interceptor = new OperationLogInterceptor(prisma);
+    const interceptor = new OperationLogInterceptor(tenantPrisma, platformPrisma);
     const request = {
       method: 'PATCH',
       originalUrl: '/api/platform/tenants/2',
@@ -92,9 +94,9 @@ describe('OperationLogInterceptor', () => {
 
     await new Promise((resolve) => setImmediate(resolve));
 
-    expect(prisma.withTenantData).not.toHaveBeenCalled();
-    expect(prisma.operationLog.create).not.toHaveBeenCalled();
-    expect(prisma.platformOperationLog.create).toHaveBeenCalledWith({
+    expect(tenantPrisma.withTenantData).not.toHaveBeenCalled();
+    expect(tenantPrisma.operationLog.create).not.toHaveBeenCalled();
+    expect(platformPrisma.platformOperationLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         platformUserId: 9,
         username: 'platform_admin',

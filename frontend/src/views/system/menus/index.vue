@@ -8,6 +8,7 @@
     :update-menu="updateMenu"
     :delete-menu="deleteMenu"
     :batch-delete-menus="batchDeleteMenus"
+    read-only
   />
 </template>
 
@@ -19,7 +20,7 @@ import {
   getMenus,
   updateMenu,
 } from '@/api/menu'
-import MenuManager from '@/components/common/MenuManager.vue'
+import MenuManager from '@/components/business/menu-manager/index.vue'
 import { useAuthStore } from '@/store'
 
 const authStore = useAuthStore()

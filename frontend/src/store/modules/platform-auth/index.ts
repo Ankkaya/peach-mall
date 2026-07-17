@@ -1,7 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import router from '@/router'
-import { getCurrentPlatformUser, login as loginApi } from '@/api/platform-auth'
+import {
+  getCurrentPlatformUser,
+  login as loginApi,
+  logout as logoutApi,
+} from '@/api/platform-auth'
 import type { PlatformUser } from '@/types'
 import {
   clearPlatformAuthToken,

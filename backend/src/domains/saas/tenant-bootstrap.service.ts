@@ -1,5 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import {
+  PlatformPrismaService,
+  type PlatformTenantBypassTransactionClient,
+} from '@/infrastructure/prisma/platform-prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { toTenantVo } from './saas-presenter';
 import * as bcrypt from 'bcrypt';
@@ -10,30 +13,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 function addDays(base: Date, days: number) {
   return new Date(base.getTime() + days * MS_PER_DAY);
 }
-
-type PrismaTransaction = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-const MENU_DEFINITIONS = [
-  { key: 'users', name: '用户管理', path: '/system/users', icon: 'material-symbols:person-outline', component: 'views/system/users/index', permission: 'system:user:view', order: 1 },
-  { key: 'roles', name: '角色管理', path: '/system/roles', icon: 'material-symbols:groups-outline', component: 'views/system/roles/index', permission: 'system:role:view', order: 2 },
-  { key: 'menus', name: '菜单管理', path: '/system/menus', icon: 'material-symbols:menu', component: 'views/system/menus/index', permission: 'system:menu:view', order: 3 },
-  { key: 'settings', name: '系统配置', path: '/system/settings', icon: 'material-symbols:tune', component: 'views/system/settings/index', permission: 'system:setting:view', order: 4 },
-  { key: 'logs', name: '操作日志', path: '/system/logs', icon: 'material-symbols:history-rounded', component: 'views/system/logs/index', permission: 'system:log:view', order: 5 },
-  { key: 'upload-records', name: '上传记录', path: '/system/upload-records', icon: 'mdi:cloud-upload-outline', component: 'views/system/upload-records/index', permission: 'system:upload-record:view', order: 6 },
-  { key: 'dictionaries', name: '字典管理', path: '/system/dictionaries', icon: 'material-symbols:format-list-bulleted', component: 'views/system/dictionaries/index', permission: 'system:dictionary:view', order: 7 },
-];
-
-const BUTTON_DEFINITIONS = [
-  ['users', '新增用户', 'system:user:create'], ['users', '编辑用户', 'system:user:update'], ['users', '删除用户', 'system:user:delete'],
-  ['users', '分配用户角色', 'system:user:assign-roles'], ['users', '导出用户', 'system:user:export'], ['users', '批量删除用户', 'system:user:batch-delete'],
-  ['roles', '新增角色', 'system:role:create'], ['roles', '编辑角色', 'system:role:update'], ['roles', '删除角色', 'system:role:delete'],
-  ['roles', '分配角色权限', 'system:role:assign-menus'], ['roles', '导出角色', 'system:role:export'], ['roles', '批量删除角色', 'system:role:batch-delete'],
-  ['menus', '新增菜单', 'system:menu:create'], ['menus', '编辑菜单', 'system:menu:update'], ['menus', '删除菜单', 'system:menu:delete'],
-  ['menus', '导出菜单', 'system:menu:export'], ['menus', '批量删除菜单', 'system:menu:batch-delete'],
-  ['settings', '更新系统配置', 'system:setting:update'],
-  ['dictionaries', '新增字典类型', 'system:dictionary:create'], ['dictionaries', '编辑字典类型', 'system:dictionary:update'], ['dictionaries', '删除字典类型', 'system:dictionary:delete'],
-  ['dictionaries', '新增字典项', 'system:dictionary:item:create'], ['dictionaries', '编辑字典项', 'system:dictionary:item:update'], ['dictionaries', '删除字典项', 'system:dictionary:item:delete'],
-] as const;
 
 const SYSTEM_SETTING_DEFINITIONS = [
   {
@@ -66,60 +45,87 @@ const SYSTEM_SETTING_DEFINITIONS = [
 
 @Injectable()
 export class TenantBootstrapService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PlatformPrismaService) {}
 
   async createTenant(dto: CreateTenantDto) {
-    const code = await this.generateTenantCode();
-
     const plan = await this.prisma.saasPlan.findFirst({
       where: { id: dto.planId, deletedAt: null, isEnabled: true },
     });
     if (!plan) {
       throw new NotFoundException('套餐不存在或已停用');
     }
-
-    const tenant = await this.prisma.$transaction(async (tx) => {
-      const createdTenant = await tx.tenant.create({
-        data: {
-          name: dto.name.trim(),
-          code,
-          contactName: dto.contactName?.trim() || null,
-          contactEmail: dto.contactEmail?.trim() || null,
-          contactPhone: dto.contactPhone?.trim() || null,
-          remark: dto.remark?.trim() || null,
-          isEnabled: true,
-          status: 'ACTIVE',
-        },
-      });
-
-      const startsAt = new Date();
-      const expiresAt = addDays(startsAt, plan.durationDays);
-
-      await tx.tenantSubscription.create({
-        data: {
-          tenantId: createdTenant.id,
-          planId: plan.id,
-          status: 'ACTIVE',
-          startsAt,
-          expiresAt,
-        },
-      });
-
-      await this.seedTenantDefaults(tx, createdTenant.id, dto);
-
-      return tx.tenant.findFirst({
-        where: { id: createdTenant.id },
-        include: { subscription: { include: { plan: true } } },
-      });
+    const activeMenus = await this.prisma.systemMenu.findMany({
+      where: { deletedAt: null, isEnabled: true },
+      select: { id: true, parentId: true, defaultGranted: true },
     });
+    const activeMenuById = new Map(activeMenus.map((menu) => [menu.id, menu]));
+    const defaultMenuIds = new Set<number>();
+    for (const menu of activeMenus.filter((item) => item.defaultGranted)) {
+      let current: { id: number; parentId: number | null } | undefined = menu;
+      while (current) {
+        defaultMenuIds.add(current.id);
+        current = current.parentId ? activeMenuById.get(current.parentId) : undefined;
+      }
+    }
+
+    const tenant = await this.prisma.runWithTenantBypass(
+      {
+        caller: 'TenantBootstrapService.createTenant',
+        reason: 'Create a tenant and seed its initial isolated data',
+        affectedModels: [
+          'Tenant',
+          'TenantSubscription',
+          'User',
+          'Role',
+          'TenantMenuGrant',
+          'DictionaryType',
+          'DictionaryItem',
+          'SystemSetting',
+        ],
+      },
+      async (client) => {
+        const code = await this.generateTenantCode(client);
+        return client.$transaction(async (tx) => {
+          const createdTenant = await tx.tenant.create({
+            data: {
+              name: dto.name.trim(),
+              code,
+              contactName: dto.contactName?.trim() || null,
+              contactEmail: dto.contactEmail?.trim() || null,
+              contactPhone: dto.contactPhone?.trim() || null,
+              remark: dto.remark?.trim() || null,
+              isEnabled: true,
+              status: 'ACTIVE',
+            },
+          });
+
+          const startsAt = new Date();
+          const expiresAt = addDays(startsAt, plan.durationDays);
+          await tx.tenantSubscription.create({
+            data: {
+              tenantId: createdTenant.id,
+              planId: plan.id,
+              status: 'ACTIVE',
+              startsAt,
+              expiresAt,
+            },
+          });
+          await this.seedTenantDefaults(tx, createdTenant.id, dto, [...defaultMenuIds]);
+          return tx.tenant.findFirst({
+            where: { id: createdTenant.id },
+            include: { subscription: { include: { plan: true } } },
+          });
+        });
+      },
+    );
 
     return toTenantVo(tenant);
   }
 
-  private async generateTenantCode() {
+  private async generateTenantCode(client: PlatformTenantBypassTransactionClient) {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const code = `tenant_${randomBytes(4).toString('hex')}`;
-      const existingTenant = await this.prisma.tenant.findFirst({
+      const existingTenant = await client.tenant.findFirst({
         where: { code },
         select: { id: true },
       });
@@ -131,7 +137,12 @@ export class TenantBootstrapService {
     throw new ConflictException('租户编码生成冲突，请重试');
   }
 
-  private async seedTenantDefaults(tx: PrismaTransaction, tenantId: number, dto: CreateTenantDto) {
+  private async seedTenantDefaults(
+    tx: PlatformTenantBypassTransactionClient,
+    tenantId: number,
+    dto: CreateTenantDto,
+    defaultMenuIds: number[],
+  ) {
     const adminRole = await tx.role.create({
       data: {
         tenantId,
@@ -149,62 +160,12 @@ export class TenantBootstrapService {
       },
     });
 
-    const systemMenu = await tx.menu.create({
-      data: {
-        tenantId,
-        name: '系统管理',
-        path: '/system',
-        icon: 'material-symbols:settings-outline',
-        order: 1,
-        type: 'menu',
-        isTenantGranted: true,
-      },
-    });
-
-    const menuIdByKey = new Map<string, number>();
-    for (const item of MENU_DEFINITIONS) {
-      const menu = await tx.menu.create({
-        data: {
-          tenantId,
-          name: item.name,
-          path: item.path,
-          icon: item.icon,
-          component: item.component,
-          permission: item.permission,
-          parentId: systemMenu.id,
-          order: item.order,
-          type: 'menu',
-          isTenantGranted: true,
-        },
-      });
-      menuIdByKey.set(item.key, menu.id);
-    }
-
-    let buttonOrder = 1;
-    for (const [parentKey, name, permission] of BUTTON_DEFINITIONS) {
-      await tx.menu.create({
-        data: {
-          tenantId,
-          name,
-          permission,
-          parentId: menuIdByKey.get(parentKey),
-          order: buttonOrder++,
-          hidden: true,
-          type: 'button',
-          isTenantGranted: true,
-        },
+    if (defaultMenuIds.length > 0) {
+      await tx.tenantMenuGrant.createMany({
+        data: defaultMenuIds.map((systemMenuId) => ({ tenantId, systemMenuId })),
+        skipDuplicates: true,
       });
     }
-
-    const allMenus = await tx.menu.findMany({ where: { tenantId } });
-    await tx.role.update({
-      where: { id: adminRole.id },
-      data: {
-        menus: {
-          set: allMenus.map((menu) => ({ id: menu.id })),
-        },
-      },
-    });
 
     const hashedPassword = await bcrypt.hash(dto.adminPassword, 10);
     await tx.user.create({
@@ -224,7 +185,7 @@ export class TenantBootstrapService {
     await this.seedSystemSettings(tx, tenantId);
   }
 
-  private async seedDictionaries(tx: PrismaTransaction, tenantId: number) {
+  private async seedDictionaries(tx: PlatformTenantBypassTransactionClient, tenantId: number) {
     const commonStatus = await tx.dictionaryType.create({
       data: {
         tenantId,
@@ -254,7 +215,10 @@ export class TenantBootstrapService {
     });
   }
 
-  private async seedSystemSettings(tx: PrismaTransaction, tenantId: number) {
+  private async seedSystemSettings(
+    tx: PlatformTenantBypassTransactionClient,
+    tenantId: number,
+  ) {
     await tx.systemSetting.createMany({
       data: SYSTEM_SETTING_DEFINITIONS.map((setting) => ({
         tenantId,

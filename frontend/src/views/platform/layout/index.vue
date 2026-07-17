@@ -133,6 +133,12 @@ const platformMenus: PlatformMenu[] = [
     icon: SettingsOutline,
     children: [
       {
+        title: '平台账号',
+        path: '/platform/accounts',
+        permission: 'platform:account:view',
+        icon: PersonOutline,
+      },
+      {
         title: '菜单管理',
         path: '/platform/menus',
         permission: 'platform:menu:view',

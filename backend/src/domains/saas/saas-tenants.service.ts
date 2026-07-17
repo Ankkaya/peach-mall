@@ -1,21 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import {
+  PlatformPrismaService,
+  type PlatformTenantBypassTransactionClient,
+} from '@/infrastructure/prisma/platform-prisma.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantBootstrapService } from './tenant-bootstrap.service';
 import { toTenantVo } from './saas-presenter';
 
-type TenantMenuGrant = {
+type SystemMenuCatalogItem = {
   id: number;
   parentId: number | null;
   order: number;
-  isTenantGranted: boolean;
 };
 
 @Injectable()
 export class SaasTenantsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prisma: PlatformPrismaService,
     private readonly tenantBootstrap: TenantBootstrapService,
   ) {}
 
@@ -24,19 +26,28 @@ export class SaasTenantsService {
   }
 
   async findAll() {
-    const tenants = await this.prisma.tenant.findMany({
-      where: { deletedAt: null },
-      include: { subscription: { include: { plan: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+    const tenants = await this.prisma.runWithTenantBypass(
+      this.bypassMetadata('findAll', 'List platform-managed tenants', [
+        'Tenant',
+        'TenantSubscription',
+      ]),
+      (client) => client.tenant.findMany({
+        where: { deletedAt: null },
+        include: { subscription: { include: { plan: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
     return tenants.map(toTenantVo);
   }
 
   async findOne(id: number) {
-    const tenant = await this.prisma.tenant.findFirst({
-      where: { id, deletedAt: null },
-      include: { subscription: { include: { plan: true } } },
-    });
+    const tenant = await this.prisma.runWithTenantBypass(
+      this.bypassMetadata('findOne', 'Read a platform-managed tenant', [
+        'Tenant',
+        'TenantSubscription',
+      ]),
+      (client) => this.findTenant(client, id),
+    );
     if (!tenant) {
       throw new NotFoundException('租户不存在');
     }
@@ -44,111 +55,134 @@ export class SaasTenantsService {
   }
 
   async findMenus(id: number) {
-    await this.ensureTenantExists(id);
-    const menus = await this.prisma.menu.findMany({
-      where: { tenantId: id, deletedAt: null },
+    const menus = await this.prisma.systemMenu.findMany({
+      where: { deletedAt: null, isEnabled: true },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
     });
-    return this.buildMenuTree(menus);
+    const grants = await this.prisma.runWithTenantBypass(
+      this.bypassMetadata('findMenus', 'Read a tenant menu grant catalog', [
+        'Tenant',
+        'TenantMenuGrant',
+      ]),
+      async (client) => {
+        await this.ensureTenantExists(client, id);
+        return client.tenantMenuGrant.findMany({
+          where: { tenantId: id },
+          select: { systemMenuId: true },
+        });
+      },
+    );
+    const grantedIds = new Set(grants.map((grant) => grant.systemMenuId));
+    return this.buildMenuTree(
+      menus.map((menu) => ({ ...menu, isTenantGranted: grantedIds.has(menu.id) })),
+    );
   }
 
   async updateMenuGrants(id: number, menuIds: number[]) {
-    await this.ensureTenantExists(id);
-    const uniqueIds = Array.from(new Set(menuIds));
-    const tenantMenus = await this.prisma.menu.findMany({
-      where: { tenantId: id, deletedAt: null },
+    const menus = await this.prisma.systemMenu.findMany({
+      where: { deletedAt: null, isEnabled: true },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
     });
-
-    const menuById = new Map<number, TenantMenuGrant>(
-      tenantMenus.map((menu) => [menu.id, menu]),
+    const uniqueIds = Array.from(new Set(menuIds));
+    const menuById = new Map<number, SystemMenuCatalogItem>(
+      menus.map((menu) => [menu.id, menu]),
     );
-    const invalidMenuId = uniqueIds.find((menuId) => !menuById.has(menuId));
-    if (invalidMenuId !== undefined) {
-      throw new NotFoundException('部分菜单不存在或不属于该租户');
+    if (uniqueIds.some((menuId) => !menuById.has(menuId))) {
+      throw new NotFoundException('部分系统功能不存在或已停用');
     }
-
     const grantedMenuIds = this.expandMenuIdsWithAncestors(uniqueIds, menuById);
-    const updatedMenus = await this.prisma.$transaction(async (tx) => {
-      await tx.menu.updateMany({
-        where: { tenantId: id, deletedAt: null },
-        data: { isTenantGranted: false },
-      });
 
-      if (grantedMenuIds.length > 0) {
-        await tx.menu.updateMany({
-          where: { tenantId: id, id: { in: grantedMenuIds }, deletedAt: null },
-          data: { isTenantGranted: true },
-        });
-      }
-
-      const rolesWithRevokedMenus = await tx.role.findMany({
-        where: { tenantId: id, deletedAt: null },
-        include: {
-          menus: {
-            where: { tenantId: id, id: { notIn: grantedMenuIds }, deletedAt: null },
-            select: { id: true },
-          },
-        },
-      });
-
-      await Promise.all(
-        rolesWithRevokedMenus
-          .filter((role) => role.menus.length > 0)
-          .map((role) => tx.role.update({
-            where: { id: role.id },
-            data: {
-              menus: {
-                disconnect: role.menus.map((menu) => ({ id: menu.id })),
-              },
+    await this.prisma.runWithTenantBypass(
+      this.bypassMetadata(
+        'updateMenuGrants',
+        'Update a tenant menu grant ceiling and detach revoked role menus',
+        ['Tenant', 'TenantMenuGrant', 'RoleMenuGrant'],
+      ),
+      async (client) => {
+        await this.ensureTenantExists(client, id);
+        return client.$transaction(async (tx) => {
+          await tx.roleMenuGrant.deleteMany({
+            where: {
+              tenantId: id,
+              ...(grantedMenuIds.length > 0
+                ? { systemMenuId: { notIn: grantedMenuIds } }
+                : {}),
             },
-          })),
-      );
+          });
+          await tx.tenantMenuGrant.deleteMany({
+            where: {
+              tenantId: id,
+              ...(grantedMenuIds.length > 0
+                ? { systemMenuId: { notIn: grantedMenuIds } }
+                : {}),
+            },
+          });
+          if (grantedMenuIds.length > 0) {
+            await tx.tenantMenuGrant.createMany({
+              data: grantedMenuIds.map((systemMenuId) => ({ tenantId: id, systemMenuId })),
+              skipDuplicates: true,
+            });
+          }
+        });
+      },
+    );
 
-      return tx.menu.findMany({
-        where: { tenantId: id, deletedAt: null },
-        orderBy: [{ order: 'asc' }, { id: 'asc' }],
-      });
-    });
-
-    return this.buildMenuTree(updatedMenus);
+    const grantedIds = new Set(grantedMenuIds);
+    return this.buildMenuTree(
+      menus.map((menu) => ({ ...menu, isTenantGranted: grantedIds.has(menu.id) })),
+    );
   }
 
   async update(id: number, dto: UpdateTenantDto) {
-    await this.findOne(id);
-    const tenant = await this.prisma.tenant.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.isEnabled !== undefined ? {
-          isEnabled: dto.isEnabled,
-          status: dto.isEnabled ? 'ACTIVE' : 'DISABLED',
-        } : {}),
-        ...(dto.contactName !== undefined ? { contactName: dto.contactName?.trim() || null } : {}),
-        ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail?.trim() || null } : {}),
-        ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone?.trim() || null } : {}),
-        ...(dto.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
+    const tenant = await this.prisma.runWithTenantBypass(
+      this.bypassMetadata('update', 'Update a platform-managed tenant', [
+        'Tenant',
+        'TenantSubscription',
+      ]),
+      async (client) => {
+        const existing = await this.findTenant(client, id);
+        if (!existing) throw new NotFoundException('租户不存在');
+        return client.tenant.update({
+          where: { id },
+          data: {
+            ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+            ...(dto.isEnabled !== undefined ? {
+              isEnabled: dto.isEnabled,
+              status: dto.isEnabled ? 'ACTIVE' : 'DISABLED',
+            } : {}),
+            ...(dto.contactName !== undefined ? { contactName: dto.contactName?.trim() || null } : {}),
+            ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail?.trim() || null } : {}),
+            ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone?.trim() || null } : {}),
+            ...(dto.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
+          },
+          include: { subscription: { include: { plan: true } } },
+        });
       },
-      include: { subscription: { include: { plan: true } } },
-    });
+    );
     return toTenantVo(tenant);
   }
 
   async remove(id: number) {
-    await this.findOne(id);
-    await this.prisma.tenant.update({
-      where: { id },
-      data: {
-        isEnabled: false,
-        status: 'DISABLED',
-        deletedAt: new Date(),
+    await this.prisma.runWithTenantBypass(
+      this.bypassMetadata('remove', 'Soft-delete a platform-managed tenant', ['Tenant']),
+      async (client) => {
+        const existing = await this.findTenant(client, id);
+        if (!existing) throw new NotFoundException('租户不存在');
+        await client.tenant.update({
+          where: { id },
+          data: {
+            isEnabled: false,
+            status: 'DISABLED',
+            deletedAt: new Date(),
+          },
+        });
       },
-    });
+    );
     return { id };
   }
 
-  private async ensureTenantExists(id: number) {
-    const tenant = await this.prisma.tenant.findFirst({
+  private async ensureTenantExists(client: PlatformTenantBypassTransactionClient, id: number) {
+    const tenant = await client.tenant.findFirst({
       where: { id, deletedAt: null },
       select: { id: true },
     });
@@ -157,9 +191,20 @@ export class SaasTenantsService {
     }
   }
 
+  private findTenant(client: PlatformTenantBypassTransactionClient, id: number) {
+    return client.tenant.findFirst({
+      where: { id, deletedAt: null },
+      include: { subscription: { include: { plan: true } } },
+    });
+  }
+
+  private bypassMetadata(method: string, reason: string, affectedModels: string[]) {
+    return { caller: `SaasTenantsService.${method}`, reason, affectedModels };
+  }
+
   private expandMenuIdsWithAncestors(
     menuIds: number[],
-    menuById: Map<number, TenantMenuGrant>,
+    menuById: Map<number, SystemMenuCatalogItem>,
   ) {
     const result = new Set<number>();
 

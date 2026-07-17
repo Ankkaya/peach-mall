@@ -1,20 +1,11 @@
 <template>
-  <div class="page-container">
-    <PageTableCard>
-      <n-data-table
-        :columns="columns"
-        :data="subscriptions"
-        :loading="loading"
-        :scroll-x="tableScrollX"
-        :row-key="(row: TenantSubscription) => row.id"
-        striped
-      />
-    </PageTableCard>
-  </div>
+  <PageContainer class="platform-subscriptions-view">
+    <BaseTable :result="table" :permission-checker="platformAuthStore.hasPermission" />
+  </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { h, onMounted, ref, type VNode } from 'vue'
+import { h, type VNode } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
 import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
@@ -22,17 +13,17 @@ import {
   cancelPlatformSubscription,
   getPlatformSubscriptions,
 } from '@/api/platform-saas'
-import PageTableCard from '@/components/common/PageTableCard.vue'
+import BaseTable from '@/components/base/table/index.vue'
+import PageContainer from '@/components/common/PageContainer.vue'
+import { useTable } from '@/composables/table/useTable'
 import { usePlatformAuthStore } from '@/store'
 import type { SubscriptionStatus, TenantSubscription } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn, getTableScrollX } from '@/utils/table'
+import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
 import { formatDateRangeDuration, isoRangeToPickerRange } from '@/utils/platform-date-range'
 
 const platformAuthStore = usePlatformAuthStore()
 const message = useMessage()
 const dialog = useDialog()
-const loading = ref(false)
-const subscriptions = ref<TenantSubscription[]>([])
 
 const formatDate = (value?: string | null) => {
   return value ? dayjs(value).format('YYYY-MM-DD') : '-'
@@ -123,18 +114,15 @@ const createColumns = (): DataTableColumns<TenantSubscription> => autoFitTableCo
 ])
 
 const columns = createColumns()
-const tableScrollX = getTableScrollX(columns)
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    subscriptions.value = await getPlatformSubscriptions()
-  } catch {
-    message.error('获取订阅数据失败')
-  } finally {
-    loading.value = false
-  }
-}
+const table = useTable<TenantSubscription, Record<string, never>>({
+  key: 'platform-subscriptions',
+  mode: 'list',
+  initialQuery: {},
+  fetch: () => getPlatformSubscriptions(),
+  columns,
+  rowKey: 'id',
+  onError: () => message.error('获取订阅数据失败'),
+})
 
 const handleCancel = (row: TenantSubscription) => {
   const tenantName = row.tenant ? `${row.tenant.name}（${row.tenant.code}）` : `订阅 ${row.id}`
@@ -147,7 +135,7 @@ const handleCancel = (row: TenantSubscription) => {
       try {
         await cancelPlatformSubscription(row.id)
         message.success('订阅已取消')
-        await fetchData()
+        await table.getData()
       } catch (error) {
         message.error((error as { message?: string }).message || '取消订阅失败')
       }
@@ -155,5 +143,8 @@ const handleCancel = (row: TenantSubscription) => {
   })
 }
 
-onMounted(fetchData)
 </script>
+
+<style scoped lang="scss">
+.platform-subscriptions-view { @apply min-w-0; }
+</style>

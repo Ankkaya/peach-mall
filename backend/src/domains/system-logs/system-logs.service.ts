@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { LogAction, LoginLogType } from '@prisma/client';
 import { QueryOperationLogDto } from './dto/query-operation-log.dto';
 import { QueryLoginLogDto } from './dto/query-login-log.dto';
 
 @Injectable()
 export class SystemLogsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: TenantPrismaService) {}
 
   async findOperationLogs(query: QueryOperationLogDto) {
     const { page = 1, pageSize = 20, userId, module, method, path, statusCode, action, startTime, endTime } = query;

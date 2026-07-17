@@ -60,15 +60,19 @@ test('getModuleFiles returns backend and frontend skeleton files without touchin
 
   const page = files.find(file => file.path.endsWith('frontend/src/views/brands/index.vue'))?.content ?? '';
   assert.match(page, /meta: \{ title: '品牌管理', permission: 'system:brand:view' \}/);
-  assert.match(page, /authStore\.hasPermission\('system:brand:create'\)/);
-  assert.match(page, /<PageToolbar>/);
-  assert.match(page, /<PageSearchCard>/);
-  assert.match(page, /<PageTableCard/);
-  assert.match(page, /<PagePagination/);
-  assert.match(page, /useTableColumnSettings/);
+  assert.match(page, /create-permission="system:brand:create"/);
+  assert.match(page, /<PageContainer>/);
+  assert.match(page, /<CrudTable/);
+  assert.match(page, /<CrudTable[\s\S]*?\/>[\s\S]*?<n-modal/);
+  assert.doesNotMatch(page, /CrudTablePage/);
+  assert.match(page, /:query-fields="queryFields"/);
+  assert.match(page, /useCrudTable/);
+  assert.match(page, /resource: \{/);
+  assert.match(page, /initialQuery: \{ keyword: '', isEnabled: undefined \}/);
   assert.match(page, /createIndexColumn/);
   assert.doesNotMatch(page, /title: 'ID', key: 'id'/);
-  assert.ok(page.indexOf('<PageSearchCard>') < page.indexOf('<PageToolbar>'));
+  assert.doesNotMatch(page, /PageTableCard/);
+  assert.doesNotMatch(page, /function fetchList/);
 });
 
 test('createModuleFiles dry run returns planned files and writes nothing', async () => {
@@ -104,6 +108,9 @@ test('createModuleFiles writes skeleton files and prevents accidental overwrite'
     assert.equal(first.created.length, 12);
 
     const service = await readFile(path.join(root, 'backend/src/domains/brands/brands.service.ts'), 'utf8');
+    assert.match(service, /TenantPrismaService/);
+    assert.match(service, /withTenantWhere/);
+    assert.match(service, /withTenantData/);
     assert.match(service, /this\.prisma\.brand\.findMany/);
     assert.match(service, /deletedAt: null/);
 

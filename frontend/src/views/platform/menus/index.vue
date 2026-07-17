@@ -19,7 +19,7 @@ import {
   getPlatformMenus,
   updatePlatformMenu,
 } from '@/api/platform-saas'
-import MenuManager from '@/components/common/MenuManager.vue'
+import MenuManager from '@/components/business/menu-manager/index.vue'
 import { usePlatformAuthStore } from '@/store'
 
 const platformAuthStore = usePlatformAuthStore()

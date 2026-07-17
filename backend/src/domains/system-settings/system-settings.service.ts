@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { UpsertSystemSettingDto } from './dto/upsert-system-setting.dto';
 import { SystemSettingVo } from './vo/system-setting.vo';
 
@@ -37,7 +37,7 @@ const DEFAULT_WECHAT_PAY_SETTING: WechatPaySetting = {
 
 @Injectable()
 export class SystemSettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: TenantPrismaService) {}
 
   async findAll() {
     const list = await this.prisma.systemSetting.findMany({

@@ -250,7 +250,7 @@ export class ${config.className}Vo {
 function backendServiceTemplate(config) {
   return `import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { Create${config.className}Dto } from './dto/create-${config.entityName}.dto';
 import { Query${config.className}Dto } from './dto/query-${config.entityName}.dto';
 import { Update${config.className}Dto } from './dto/update-${config.entityName}.dto';
@@ -258,11 +258,11 @@ import { ${config.className}Vo } from './vo';
 
 @Injectable()
 export class ${config.classPluralName}Service {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: TenantPrismaService) {}
 
   async create(dto: Create${config.className}Dto) {
     const existing = await this.prisma.${config.prismaName}.findFirst({
-      where: { name: dto.name.trim(), deletedAt: null },
+      where: this.prisma.withTenantWhere({ name: dto.name.trim(), deletedAt: null }),
     });
 
     if (existing) {
@@ -270,12 +270,12 @@ export class ${config.classPluralName}Service {
     }
 
     const entity = await this.prisma.${config.prismaName}.create({
-      data: {
+      data: this.prisma.withTenantData({
         name: dto.name.trim(),
         description: dto.description?.trim() || null,
         sort: dto.sort ?? 0,
         isEnabled: dto.isEnabled ?? true,
-      },
+      }),
     });
 
     return ${config.className}Vo.fromEntity(entity);
@@ -296,12 +296,12 @@ export class ${config.classPluralName}Service {
 
     const [list, total] = await Promise.all([
       this.prisma.${config.prismaName}.findMany({
-        where,
+        where: this.prisma.withTenantWhere(where),
         orderBy: [{ sort: 'asc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.${config.prismaName}.count({ where }),
+      this.prisma.${config.prismaName}.count({ where: this.prisma.withTenantWhere(where) }),
     ]);
 
     return {
@@ -314,7 +314,7 @@ export class ${config.classPluralName}Service {
 
   async findOne(id: number) {
     const entity = await this.prisma.${config.prismaName}.findFirst({
-      where: { id, deletedAt: null },
+      where: this.prisma.withTenantWhere({ id, deletedAt: null }),
     });
 
     if (!entity) {
@@ -326,7 +326,7 @@ export class ${config.classPluralName}Service {
 
   async update(id: number, dto: Update${config.className}Dto) {
     const existing = await this.prisma.${config.prismaName}.findFirst({
-      where: { id, deletedAt: null },
+      where: this.prisma.withTenantWhere({ id, deletedAt: null }),
     });
 
     if (!existing) {
@@ -335,11 +335,11 @@ export class ${config.classPluralName}Service {
 
     if (dto.name && dto.name.trim() !== existing.name) {
       const duplicate = await this.prisma.${config.prismaName}.findFirst({
-        where: {
+        where: this.prisma.withTenantWhere({
           name: dto.name.trim(),
           deletedAt: null,
           NOT: { id },
-        },
+        }),
       });
 
       if (duplicate) {
@@ -348,7 +348,7 @@ export class ${config.classPluralName}Service {
     }
 
     const entity = await this.prisma.${config.prismaName}.update({
-      where: { id },
+      where: this.prisma.withTenantWhere({ id }),
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
@@ -362,7 +362,7 @@ export class ${config.classPluralName}Service {
 
   async remove(id: number) {
     const entity = await this.prisma.${config.prismaName}.findFirst({
-      where: { id, deletedAt: null },
+      where: this.prisma.withTenantWhere({ id, deletedAt: null }),
     });
 
     if (!entity) {
@@ -370,7 +370,7 @@ export class ${config.classPluralName}Service {
     }
 
     await this.prisma.${config.prismaName}.update({
-      where: { id },
+      where: this.prisma.withTenantWhere({ id }),
       data: { deletedAt: new Date() },
     });
 
@@ -384,7 +384,7 @@ export class ${config.classPluralName}Service {
     }
 
     const existingCount = await this.prisma.${config.prismaName}.count({
-      where: { id: { in: uniqueIds }, deletedAt: null },
+      where: this.prisma.withTenantWhere({ id: { in: uniqueIds }, deletedAt: null }),
     });
 
     if (existingCount !== uniqueIds.length) {
@@ -392,7 +392,7 @@ export class ${config.classPluralName}Service {
     }
 
     const result = await this.prisma.${config.prismaName}.updateMany({
-      where: { id: { in: uniqueIds }, deletedAt: null },
+      where: this.prisma.withTenantWhere({ id: { in: uniqueIds }, deletedAt: null }),
       data: { deletedAt: new Date() },
     });
 
@@ -572,61 +572,20 @@ export const batchDelete${config.classPluralName} = (ids: number[]) => {
 function frontendPageTemplate(config) {
   return `<template>
   <!-- Register route meta: { title: '${config.title}', permission: '${config.permissionPrefix}:view' } -->
-  <div class="p-4 ${config.entityName}-page">
-    <PageSearchCard>
-      <QueryForm :model="query" @search="fetchList">
-        <n-form-item label="关键词">
-          <n-input v-model:value="query.keyword" clearable placeholder="名称" />
-        </n-form-item>
-        <n-form-item label="状态">
-          <n-select v-model:value="query.isEnabled" :options="statusOptions" clearable placeholder="全部" />
-        </n-form-item>
-        <n-form-item>
-          <n-space justify="end">
-            <n-button @click="resetQuery">重置</n-button>
-            <n-button type="primary" @click="fetchList">查询</n-button>
-          </n-space>
-        </n-form-item>
-      </QueryForm>
-    </PageSearchCard>
-
-    <PageToolbar>
-      <n-button v-if="authStore.hasPermission('${config.permissionPrefix}:create')" type="primary" @click="handleCreate">
-        新增${config.title}
-      </n-button>
-    </PageToolbar>
-
-    <PageTableCard
-      v-model:column-setting-value="checkedColumnKeys"
-      :column-setting-options="columnOptions"
+  <PageContainer>
+    <CrudTable
+      :table="table"
+      :query-fields="queryFields"
+      show-create
+      create-label="新增${config.title}"
+      create-permission="${config.permissionPrefix}:create"
       export-permission="${config.permissionPrefix}:export"
       batch-delete-permission="${config.permissionPrefix}:batch-delete"
-      :selected-count="selectedRowKeys.length"
-      @reset-columns="resetColumnSettings"
+      :batch-delete-loading="table.mutationLoading"
+      @add="handleCreate"
       @export="handleExport"
       @batch-delete="handleBatchDelete"
-    >
-      <n-data-table
-        :columns="columns"
-        :data="list"
-        :loading="loading"
-        :scroll-x="tableScrollX"
-        :row-key="(row: ${config.className}) => row.id"
-        :checked-row-keys="selectedRowKeys"
-        striped
-        @update:checked-row-keys="handleSelectedRowKeysUpdate"
-      />
-      <template #footer>
-        <PagePagination
-          :page="pagination.page"
-          :page-size="pagination.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :item-count="pagination.total"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
-      </template>
-    </PageTableCard>
+    />
 
     <n-modal
       v-model:show="dialogVisible"
@@ -657,19 +616,16 @@ function frontendPageTemplate(config) {
         </n-space>
       </template>
     </n-modal>
-  </div>
+  </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref, type VNode } from 'vue'
-import type { DataTableRowKey, FormInst, FormRules } from 'naive-ui'
+import { h, reactive, ref, type VNode } from 'vue'
+import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
 import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
-import PagePagination from '@/components/common/PagePagination.vue'
-import PageSearchCard from '@/components/common/PageSearchCard.vue'
-import PageToolbar from '@/components/common/PageToolbar.vue'
-import PageTableCard from '@/components/common/PageTableCard.vue'
-import QueryForm from '@/components/common/QueryForm.vue'
+import CrudTable from '@/components/common/CrudTable.vue'
+import PageContainer from '@/components/common/PageContainer.vue'
 import {
   create${config.className},
   batchDelete${config.classPluralName},
@@ -678,8 +634,9 @@ import {
   update${config.className},
 } from '@/api/${config.domainName}'
 import type { Create${config.className}Dto, ${config.className} } from '@/types/${config.domainName}'
+import type { CrudTableController, TableQueryField } from '@/types/table'
 import { useAuthStore } from '@/store'
-import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { useCrudTable } from '@/composables/useCrudTable'
 import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
 import { exportExcel } from '@/utils/export'
 
@@ -692,28 +649,21 @@ const statusOptions = [
   { label: '停用', value: false },
 ]
 
-const loading = ref(false)
 const submitLoading = ref(false)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
-const list = ref<${config.className}[]>([])
-const selectedRowKeys = ref<DataTableRowKey[]>([])
 const currentId = ref<number>()
 const formRef = ref<FormInst>()
 
-const query = reactive<{
+type TableQuery = {
   keyword: string
-  isEnabled: boolean | null
-}>({
-  keyword: '',
-  isEnabled: null,
-})
+  isEnabled?: boolean
+}
 
-const pagination = reactive({
-  page: 1,
-  pageSize: 10,
-  total: 0,
-})
+const queryFields: TableQueryField<TableQuery>[] = [
+  { key: 'keyword', label: '关键词', placeholder: '请输入名称' },
+  { key: 'isEnabled', label: '状态', type: 'select', options: statusOptions, placeholder: '全部状态' },
+]
 
 const form = reactive<Create${config.className}Dto>({
   name: '',
@@ -726,13 +676,6 @@ const rules: FormRules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
 }
 
-const queryParams = computed(() => ({
-  page: pagination.page,
-  pageSize: pagination.pageSize,
-  keyword: query.keyword || undefined,
-  isEnabled: query.isEnabled === null ? undefined : query.isEnabled,
-}))
-
 const renderStatus = (isEnabled: boolean) => {
   return h(NTag, { type: isEnabled ? 'success' : 'error', size: 'small' }, {
     default: () => (isEnabled ? '启用' : '停用'),
@@ -741,9 +684,10 @@ const renderStatus = (isEnabled: boolean) => {
 
 const formatDate = (date: string) => dayjs(date).format('YYYY-MM-DD HH:mm:ss')
 
-const baseColumns = autoFitTableColumns<${config.className}>([
+let table!: CrudTableController<${config.className}, TableQuery, Create${config.className}Dto, Partial<Create${config.className}Dto>>
+const baseColumns: DataTableColumns<${config.className}> = autoFitTableColumns<${config.className}>([
   { type: 'selection', width: 48, fixed: 'left' },
-  createIndexColumn<${config.className}>(() => (pagination.page - 1) * pagination.pageSize),
+  createIndexColumn<${config.className}>(() => (table.pagination.page - 1) * table.pagination.pageSize),
   { title: '名称', key: 'name' },
   {
     title: '状态',
@@ -782,52 +726,24 @@ const baseColumns = autoFitTableColumns<${config.className}>([
   }, 2),
 ])
 
-const {
-  checkedColumnKeys,
-  columnOptions,
-  columns,
-  resetColumnSettings,
-  tableScrollX,
-} = useTableColumnSettings<${config.className}>('${config.routePath.replace(/^\//, '').replace(/\//g, '-')}', baseColumns)
-
-async function fetchList() {
-  loading.value = true
-  try {
-    const res = await get${config.classPluralName}(queryParams.value)
-    list.value = res.list
-    pagination.total = res.total
-    selectedRowKeys.value = []
-  } catch (error: any) {
-    message.error(error.message || '获取${config.title}列表失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-function handlePageSizeChange(pageSize: number) {
-  pagination.pageSize = pageSize
-  pagination.page = 1
-  fetchList()
-}
-
-function handlePageChange(page: number) {
-  pagination.page = page
-  fetchList()
-}
-
-function resetQuery() {
-  query.keyword = ''
-  query.isEnabled = null
-  pagination.page = 1
-  fetchList()
-}
-
-function handleSelectedRowKeysUpdate(keys: DataTableRowKey[]) {
-  selectedRowKeys.value = keys
-}
+table = useCrudTable<${config.className}, TableQuery, Create${config.className}Dto, Partial<Create${config.className}Dto>>({
+  key: '${config.routePath.replace(/^\//, '').replace(/\//g, '-')}',
+  mode: 'paged',
+  initialQuery: { keyword: '', isEnabled: undefined },
+  resource: {
+    list: get${config.classPluralName},
+    create: create${config.className},
+    update: update${config.className},
+    remove: delete${config.className},
+    removeMany: ids => batchDelete${config.classPluralName}(ids),
+  },
+  columns: baseColumns,
+  rowKey: 'id',
+  onError: error => message.error((error as { message?: string }).message || '获取${config.title}列表失败'),
+})
 
 function handleExport() {
-  exportExcel('${config.title}', list.value, [
+  exportExcel('${config.title}', table.data, [
     { title: 'ID', value: 'id' },
     { title: '名称', value: 'name' },
     { title: '状态', value: row => (row.isEnabled ? '启用' : '停用') },
@@ -837,7 +753,7 @@ function handleExport() {
 }
 
 function handleBatchDelete() {
-  const ids = selectedRowKeys.value.map(Number)
+  const ids = table.selectedRowKeys.map(Number)
   if (ids.length === 0) {
     message.warning('请先选择要删除的数据')
     return
@@ -850,11 +766,10 @@ function handleBatchDelete() {
     negativeText: '取消',
     onPositiveClick: async () => {
       try {
-        await batchDelete${config.classPluralName}(ids)
+        await table.removeSelected()
         message.success('批量删除成功')
-        await fetchList()
-      } catch (error: any) {
-        message.error(error.message || '批量删除失败')
+      } catch (error: unknown) {
+        message.error((error as { message?: string }).message || '批量删除失败')
       }
     },
   })
@@ -892,11 +807,10 @@ function handleDelete(row: ${config.className}) {
     negativeText: '取消',
     onPositiveClick: async () => {
       try {
-        await delete${config.className}(row.id)
+        await table.removeRecord(row.id)
         message.success('删除成功')
-        await fetchList()
-      } catch (error: any) {
-        message.error(error.message || '删除失败')
+      } catch (error: unknown) {
+        message.error((error as { message?: string }).message || '删除失败')
       }
     },
   })
@@ -911,25 +825,21 @@ async function handleSubmit() {
     submitLoading.value = true
     try {
       if (isEdit.value && currentId.value) {
-        await update${config.className}(currentId.value, form)
+        await table.updateRecord(currentId.value, form)
         message.success('更新成功')
       } else {
-        await create${config.className}(form)
+        await table.createRecord(form)
         message.success('创建成功')
       }
       dialogVisible.value = false
-      await fetchList()
-    } catch (error: any) {
-      message.error(error.message || '操作失败')
+    } catch (error: unknown) {
+      message.error((error as { message?: string }).message || '操作失败')
     } finally {
       submitLoading.value = false
     }
   })
 }
 
-onMounted(() => {
-  fetchList()
-})
 </script>
 `;
 }
@@ -1052,7 +962,7 @@ function printNextSteps(config, result) {
 
   console.log('');
   console.log('Next steps:');
-  console.log(`  1. Add Prisma model ${config.className} to backend/prisma/schema.prisma, then run migration and generate.`);
+  console.log(`  1. Add tenantId and Prisma model ${config.className} to backend/prisma/schema.prisma, register it in TENANT_SCOPED_MODELS, then run migration and generate.`);
   console.log(`  2. Register ${config.classPluralName}Module in backend/src/app.module.ts and backend/src/main.ts Swagger include array.`);
   console.log('  3. Register the frontend route:');
   console.log(`     { path: '${routeChild}', name: '${config.domainName}', component: () => import('@/views/${config.domainName}/index.vue'), meta: { title: '${config.title}', permission: '${config.permissionPrefix}:view' } }`);

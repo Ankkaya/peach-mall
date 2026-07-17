@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { QueryUploadRecordDto } from './dto/query-upload-record.dto';
 
 @Injectable()
 export class UploadRecordsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: TenantPrismaService) {}
 
   async findAll(query: QueryUploadRecordDto) {
     const { page = 1, pageSize = 20, userId, module, refId, status } = query;

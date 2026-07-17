@@ -19,7 +19,7 @@ import { ApiTags, ApiOperation, ApiConsumes, ApiBody, ApiBearerAuth } from '@nes
 import { JwtAuthGuard } from '@/auth/guards/jwt-auth.guard';
 import { MinioService } from './minio.service';
 import { BufferedFile } from './dto/file.dto';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { QuotaService } from '@/domains/saas/quota.service';
 import { Request } from '@nestjs/common';
 
@@ -45,7 +45,7 @@ export class MinioController {
 
   constructor(
     private readonly minioService: MinioService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: TenantPrismaService,
     private readonly quotaService: QuotaService,
   ) {}
 

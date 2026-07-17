@@ -73,14 +73,8 @@
 - [x] Add platform routes and CRUD pages for tenants, plans, and subscriptions.
 - [x] Add tenant creation modal with explicit initial tenant admin credentials.
 
-### Task 5: Verification And Spec Sync
-
-**Files:**
-- Modify if needed: `.trellis/spec/backend/database-guidelines.md`
-- Modify if needed: `.trellis/spec/frontend/quality-guidelines.md`
-- Modify: `.trellis/tasks/05-14-admin-template-optimizations/prd.md`
+### Task 5: Verification
 
 - [x] Run backend Prisma validation/generation, type-check, and Jest tests.
 - [x] Run frontend `pnpm exec vue-tsc --noEmit`.
-- [x] Update Trellis specs if the new platform/tenant auth contract becomes reusable project guidance.
 - [ ] Prepare a commit plan excluding pre-existing unrelated dirty files.

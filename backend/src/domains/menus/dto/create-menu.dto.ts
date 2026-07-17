@@ -10,6 +10,14 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateMenuDto {
   @ApiProperty({
+    example: 'system:user:view',
+    description: '全局稳定编码，发布后不应随名称或路由变化',
+  })
+  @IsString()
+  @MinLength(1)
+  code: string;
+
+  @ApiProperty({
     example: '系统管理',
     description: '菜单名称，用于显示在侧边栏或面包屑中',
   })
@@ -90,4 +98,14 @@ export class CreateMenuDto {
   @IsIn(['menu', 'button', 'iframe'])
   @IsOptional()
   type?: string;
+
+  @ApiPropertyOptional({ example: true, description: '是否启用该系统功能' })
+  @IsBoolean()
+  @IsOptional()
+  isEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: '新租户是否默认开通' })
+  @IsBoolean()
+  @IsOptional()
+  defaultGranted?: boolean;
 }

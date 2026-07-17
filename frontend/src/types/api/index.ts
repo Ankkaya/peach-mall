@@ -24,6 +24,8 @@ export type {
 // 平台认证 / SaaS API 类型
 export type {
   PlatformAuthApi,
+  PlatformAccountsApi,
+  TenantAdminsApi,
   PlatformSaasApi,
   PlatformLoginParams,
   PlatformAuthResponse,

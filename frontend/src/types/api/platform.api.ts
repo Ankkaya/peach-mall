@@ -61,3 +61,59 @@ export namespace PlatformSaasApi {
   export type SubscriptionList = TenantSubscription[]
   export type CancelSubscription = TenantSubscription
 }
+
+export interface TenantAdminAccount {
+  id: number
+  username: string
+  name?: string | null
+  email?: string | null
+  isEnabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreatePlatformAccountParams {
+  username: string
+  password: string
+  name?: string
+  email?: string
+  isEnabled?: boolean
+  isSuperAdmin?: boolean
+  permissions?: string[]
+}
+
+export interface UpdatePlatformAccountParams {
+  name?: string | null
+  email?: string | null
+  isEnabled?: boolean
+  isSuperAdmin?: boolean
+  permissions?: string[]
+}
+
+export interface CreateTenantAdminParams {
+  username: string
+  password: string
+  name?: string
+  email?: string
+}
+
+export interface UpdateTenantAdminParams {
+  name?: string | null
+  email?: string | null
+  isEnabled?: boolean
+}
+
+export namespace PlatformAccountsApi {
+  export type List = PlatformUser[]
+  export type Create = PlatformUser
+  export type Update = PlatformUser
+  export type ResetPassword = PlatformUser
+  export type Delete = { id: number }
+}
+
+export namespace TenantAdminsApi {
+  export type List = TenantAdminAccount[]
+  export type Create = TenantAdminAccount
+  export type Update = TenantAdminAccount
+  export type ResetPassword = TenantAdminAccount
+}

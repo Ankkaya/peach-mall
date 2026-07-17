@@ -3,7 +3,7 @@ import test from 'node:test'
 import {
   collectGrantedMenuIds,
   formatTenantMenuGrantLabel,
-  getTenantMenuGrantSyncActions,
+  getTenantMenuGrantUpdateActions,
 } from './tenant-menu-grants.ts'
 
 const menus = [
@@ -41,9 +41,9 @@ test('includes permission code in button grant labels', () => {
   assert.equal(formatTenantMenuGrantLabel(menus[0]), 'System')
 })
 
-test('describes post-sync tenant permission cleanup actions', () => {
-  assert.deepEqual(getTenantMenuGrantSyncActions(), [
-    '更新租户可用菜单和按钮权限范围',
+test('describes tenant feature grant cleanup actions', () => {
+  assert.deepEqual(getTenantMenuGrantUpdateActions(), [
+    '更新租户可用功能和按钮权限范围',
     '自动补齐已选菜单所需的父级菜单',
     '从租户角色中移除已撤回的菜单权限',
   ])

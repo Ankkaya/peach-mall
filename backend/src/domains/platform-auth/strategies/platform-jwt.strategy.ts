@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 import { RedisService } from '@/infrastructure/redis/redis.service';
 import { PlatformAuthService } from '../platform-auth.service';
 
@@ -14,7 +14,7 @@ type PlatformAuthRequest = {
 @Injectable()
 export class PlatformJwtStrategy extends PassportStrategy(Strategy, 'platform-jwt') {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prisma: PlatformPrismaService,
     private readonly redis: RedisService,
     private readonly platformAuth: PlatformAuthService,
   ) {

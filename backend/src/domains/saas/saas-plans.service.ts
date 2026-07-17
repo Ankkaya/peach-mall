@@ -1,13 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 import { CreateSaasPlanDto } from './dto/create-saas-plan.dto';
 import { UpdateSaasPlanDto } from './dto/update-saas-plan.dto';
 import { mbToBytes, toPlanVo } from './saas-presenter';
 
 @Injectable()
 export class SaasPlansService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PlatformPrismaService) {}
 
   async create(dto: CreateSaasPlanDto) {
     const code = dto.code?.trim() || await this.generatePlanCode();

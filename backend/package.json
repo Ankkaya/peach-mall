@@ -6,7 +6,7 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/src/main.js",
-    "start:dev": "nest start --watch",
+    "start:dev": "nest start --watch --entryFile src/main",
     "test:purchase-flow": "node scripts/test-purchase-flow.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

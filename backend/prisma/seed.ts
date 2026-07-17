@@ -188,110 +188,62 @@ async function main() {
 
   console.log('✅ 管理员用户创建完成:', adminUser.username, '/ 密码: 123456');
 
-  // 3. 创建基础菜单
-  const systemMenu = await prisma.menu.upsert({
-    where: { id: 1 },
-    update: {
-      tenantId: defaultTenant.id,
-      name: '系统管理',
-      path: '/system',
-      icon: 'material-symbols:settings-outline',
-      permission: null,
-      order: 1,
-      type: 'menu',
-      isTenantGranted: true,
-    },
-    create: {
-      id: 1,
-      tenantId: defaultTenant.id,
-      name: '系统管理',
-      path: '/system',
-      icon: 'material-symbols:settings-outline',
-      permission: null,
-      order: 1,
-      type: 'menu',
-      isTenantGranted: true,
-    },
+  // 3. 创建平台全局菜单目录，并为默认租户开通全部功能
+  const systemMenu = await prisma.systemMenu.upsert({
+    where: { code: 'path:/system' },
+    update: { name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 1, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/system', name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 1, type: 'menu' },
   });
 
   const menuItems = [
-    { id: 10, name: '用户管理', path: '/system/users', icon: 'material-symbols:person-outline', component: 'views/system/users/index', permission: 'system:user:view', parentId: systemMenu.id, order: 1 },
-    { id: 11, name: '角色管理', path: '/system/roles', icon: 'material-symbols:groups-outline', component: 'views/system/roles/index', permission: 'system:role:view', parentId: systemMenu.id, order: 2 },
-    { id: 12, name: '菜单管理', path: '/system/menus', icon: 'material-symbols:menu', component: 'views/system/menus/index', permission: 'system:menu:view', parentId: systemMenu.id, order: 3 },
-    { id: 13, name: '系统配置', path: '/system/settings', icon: 'material-symbols:tune', component: 'views/system/settings/index', permission: 'system:setting:view', parentId: systemMenu.id, order: 4 },
-    { id: 14, name: '操作日志', path: '/system/logs', icon: 'material-symbols:history-rounded', component: 'views/system/logs/index', permission: 'system:log:view', parentId: systemMenu.id, order: 5 },
-    { id: 15, name: '上传记录', path: '/system/upload-records', icon: 'mdi:cloud-upload-outline', component: 'views/system/upload-records/index', permission: 'system:upload-record:view', parentId: systemMenu.id, order: 6 },
-    { id: 16, name: '字典管理', path: '/system/dictionaries', icon: 'material-symbols:format-list-bulleted', component: 'views/system/dictionaries/index', permission: 'system:dictionary:view', parentId: systemMenu.id, order: 7 },
+    { key: 'users', name: '用户管理', path: '/system/users', icon: 'material-symbols:person-outline', component: 'views/system/users/index', permission: 'system:user:view', order: 1 },
+    { key: 'roles', name: '角色管理', path: '/system/roles', icon: 'material-symbols:groups-outline', component: 'views/system/roles/index', permission: 'system:role:view', order: 2 },
+    { key: 'menus', name: '菜单管理', path: '/system/menus', icon: 'material-symbols:menu', component: 'views/system/menus/index', permission: 'system:menu:view', order: 3 },
+    { key: 'settings', name: '系统配置', path: '/system/settings', icon: 'material-symbols:tune', component: 'views/system/settings/index', permission: 'system:setting:view', order: 4 },
+    { key: 'logs', name: '操作日志', path: '/system/logs', icon: 'material-symbols:history-rounded', component: 'views/system/logs/index', permission: 'system:log:view', order: 5 },
+    { key: 'upload-records', name: '上传记录', path: '/system/upload-records', icon: 'mdi:cloud-upload-outline', component: 'views/system/upload-records/index', permission: 'system:upload-record:view', order: 6 },
+    { key: 'dictionaries', name: '字典管理', path: '/system/dictionaries', icon: 'material-symbols:format-list-bulleted', component: 'views/system/dictionaries/index', permission: 'system:dictionary:view', order: 7 },
   ];
-
+  const menuIdByKey = new Map<string, number>();
   for (const item of menuItems) {
-    await prisma.menu.upsert({
-      where: { id: item.id },
-      update: {
-        ...item,
-        tenantId: defaultTenant.id,
-        type: 'menu',
-        isTenantGranted: true,
-      },
-      create: {
-        ...item,
-        tenantId: defaultTenant.id,
-        type: 'menu',
-        isTenantGranted: true,
-      },
+    const { key, ...data } = item;
+    const menu = await prisma.systemMenu.upsert({
+      where: { code: `permission:${item.permission}` },
+      update: { ...data, parentId: systemMenu.id, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${item.permission}`, ...data, parentId: systemMenu.id, type: 'menu' },
     });
+    menuIdByKey.set(key, menu.id);
   }
 
   const permissionItems = [
-    { id: 100, name: '新增用户', permission: 'system:user:create', parentId: 10, order: 1 },
-    { id: 101, name: '编辑用户', permission: 'system:user:update', parentId: 10, order: 2 },
-    { id: 102, name: '删除用户', permission: 'system:user:delete', parentId: 10, order: 3 },
-    { id: 103, name: '分配用户角色', permission: 'system:user:assign-roles', parentId: 10, order: 4 },
-    { id: 104, name: '导出用户', permission: 'system:user:export', parentId: 10, order: 5 },
-    { id: 105, name: '批量删除用户', permission: 'system:user:batch-delete', parentId: 10, order: 6 },
-    { id: 110, name: '新增角色', permission: 'system:role:create', parentId: 11, order: 1 },
-    { id: 111, name: '编辑角色', permission: 'system:role:update', parentId: 11, order: 2 },
-    { id: 112, name: '删除角色', permission: 'system:role:delete', parentId: 11, order: 3 },
-    { id: 113, name: '分配角色权限', permission: 'system:role:assign-menus', parentId: 11, order: 4 },
-    { id: 114, name: '导出角色', permission: 'system:role:export', parentId: 11, order: 5 },
-    { id: 115, name: '批量删除角色', permission: 'system:role:batch-delete', parentId: 11, order: 6 },
-    { id: 120, name: '新增菜单', permission: 'system:menu:create', parentId: 12, order: 1 },
-    { id: 121, name: '编辑菜单', permission: 'system:menu:update', parentId: 12, order: 2 },
-    { id: 122, name: '删除菜单', permission: 'system:menu:delete', parentId: 12, order: 3 },
-    { id: 123, name: '导出菜单', permission: 'system:menu:export', parentId: 12, order: 4 },
-    { id: 124, name: '批量删除菜单', permission: 'system:menu:batch-delete', parentId: 12, order: 5 },
-    { id: 130, name: '更新系统配置', permission: 'system:setting:update', parentId: 13, order: 1 },
-    { id: 140, name: '新增字典类型', permission: 'system:dictionary:create', parentId: 16, order: 1 },
-    { id: 141, name: '编辑字典类型', permission: 'system:dictionary:update', parentId: 16, order: 2 },
-    { id: 142, name: '删除字典类型', permission: 'system:dictionary:delete', parentId: 16, order: 3 },
-    { id: 143, name: '新增字典项', permission: 'system:dictionary:item:create', parentId: 16, order: 4 },
-    { id: 144, name: '编辑字典项', permission: 'system:dictionary:item:update', parentId: 16, order: 5 },
-    { id: 145, name: '删除字典项', permission: 'system:dictionary:item:delete', parentId: 16, order: 6 },
-  ];
-
-  for (const item of permissionItems) {
-    await prisma.menu.upsert({
-      where: { id: item.id },
-      update: {
-        ...item,
-        tenantId: defaultTenant.id,
-        path: null,
-        icon: null,
-        component: null,
-        redirect: null,
-        hidden: true,
-        type: 'button',
-        isTenantGranted: true,
-      },
-      create: {
-        ...item,
-        tenantId: defaultTenant.id,
-        hidden: true,
-        type: 'button',
-        isTenantGranted: true,
-      },
+    ['users', '新增用户', 'system:user:create'], ['users', '编辑用户', 'system:user:update'], ['users', '删除用户', 'system:user:delete'],
+    ['users', '分配用户角色', 'system:user:assign-roles'], ['users', '导出用户', 'system:user:export'], ['users', '批量删除用户', 'system:user:batch-delete'],
+    ['roles', '新增角色', 'system:role:create'], ['roles', '编辑角色', 'system:role:update'], ['roles', '删除角色', 'system:role:delete'],
+    ['roles', '分配角色权限', 'system:role:assign-menus'], ['roles', '导出角色', 'system:role:export'], ['roles', '批量删除角色', 'system:role:batch-delete'],
+    ['menus', '新增菜单', 'system:menu:create'], ['menus', '编辑菜单', 'system:menu:update'], ['menus', '删除菜单', 'system:menu:delete'],
+    ['menus', '导出菜单', 'system:menu:export'], ['menus', '批量删除菜单', 'system:menu:batch-delete'],
+    ['settings', '更新系统配置', 'system:setting:update'],
+    ['dictionaries', '新增字典类型', 'system:dictionary:create'], ['dictionaries', '编辑字典类型', 'system:dictionary:update'], ['dictionaries', '删除字典类型', 'system:dictionary:delete'],
+    ['dictionaries', '新增字典项', 'system:dictionary:item:create'], ['dictionaries', '编辑字典项', 'system:dictionary:item:update'], ['dictionaries', '删除字典项', 'system:dictionary:item:delete'],
+  ] as const;
+  let buttonOrder = 1;
+  for (const [parentKey, name, permission] of permissionItems) {
+    await prisma.systemMenu.upsert({
+      where: { code: `permission:${permission}` },
+      update: { name, permission, parentId: menuIdByKey.get(parentKey), order: buttonOrder, hidden: true, type: 'button', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, permission, parentId: menuIdByKey.get(parentKey), order: buttonOrder, hidden: true, type: 'button' },
     });
+    buttonOrder += 1;
   }
+
+  const allSystemMenus = await prisma.systemMenu.findMany({
+    where: { deletedAt: null, isEnabled: true },
+    select: { id: true },
+  });
+  await prisma.tenantMenuGrant.createMany({
+    data: allSystemMenus.map((menu) => ({ tenantId: defaultTenant.id, systemMenuId: menu.id })),
+    skipDuplicates: true,
+  });
 
   console.log('✅ 基础菜单创建完成: 系统管理 + 7 个子菜单 + 按钮权限');
 
@@ -443,20 +395,7 @@ async function main() {
 
   console.log('✅ 系统配置初始化完成: 小程序配置 + 微信支付配置');
 
-  // 4. 给管理员角色分配所有菜单
-  const allMenus = await prisma.menu.findMany({
-    where: { tenantId: defaultTenant.id },
-  });
-  await prisma.role.update({
-    where: { id: adminRole.id },
-    data: {
-      menus: {
-        set: allMenus.map((m) => ({ id: m.id })),
-      },
-    },
-  });
-
-  console.log('✅ 管理员角色已分配所有菜单权限');
+  console.log('✅ 默认租户已开通全部系统功能，管理员在租户上限内自动拥有权限');
   console.log('');
   console.log('🎉 初始化完成！');
   console.log('   登录账号: admin');

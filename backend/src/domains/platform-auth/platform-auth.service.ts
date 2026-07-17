@@ -1,6 +1,6 @@
 import { Injectable, InternalServerErrorException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 import { RedisService } from '@/infrastructure/redis/redis.service';
 import { CryptoKeysService } from '../auth/services/crypto-keys.service';
 import { PlatformLoginDto } from './dto/platform-login.dto';
@@ -28,7 +28,7 @@ type PlatformUserEntity = {
 @Injectable()
 export class PlatformAuthService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prisma: PlatformPrismaService,
     private readonly jwtService: JwtService,
     private readonly redis: RedisService,
     private readonly cryptoKeys: CryptoKeysService,

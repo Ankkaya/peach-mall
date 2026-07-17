@@ -1,13 +1,13 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly prisma: PrismaService,
+    private readonly prisma: TenantPrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -27,19 +27,12 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('缺少用户身份');
     }
 
-    const tenantId = this.prisma.requireTenantId();
-    const grantedMenus = await this.prisma.menu.findMany({
-      where: this.prisma.withTenantWhere({
-        deletedAt: null,
-        isTenantGranted: true,
-      }),
-      select: {
-        path: true,
-        permission: true,
-      },
+    const grantedMenus = await this.prisma.tenantMenuGrant.findMany({
+      where: { systemMenu: { is: { deletedAt: null, isEnabled: true } } },
+      include: { systemMenu: { select: { id: true, path: true, permission: true } } },
     });
     const grantedPermissions = new Set<string>();
-    for (const menu of grantedMenus) {
+    for (const { systemMenu: menu } of grantedMenus) {
       if (menu.permission) {
         grantedPermissions.add(menu.permission);
       }
@@ -56,16 +49,8 @@ export class PermissionsGuard implements CanActivate {
       where: this.prisma.withTenantWhere({ id: userId, deletedAt: null }),
       include: {
         roles: {
-          where: { tenantId, deletedAt: null },
-          include: {
-            menus: {
-              where: { tenantId, deletedAt: null, isTenantGranted: true },
-              select: {
-                path: true,
-                permission: true,
-              },
-            },
-          },
+          where: { deletedAt: null },
+          select: { id: true, code: true },
         },
       },
     });
@@ -79,15 +64,20 @@ export class PermissionsGuard implements CanActivate {
       return true;
     }
 
+    const roleGrants = await this.prisma.roleMenuGrant.findMany({
+      where: {
+        roleId: { in: user.roles.map((role) => role.id) },
+        systemMenu: { is: { deletedAt: null, isEnabled: true } },
+      },
+      include: { systemMenu: { select: { path: true, permission: true } } },
+    });
     const ownedPermissions = new Set<string>();
-    for (const role of user.roles) {
-      for (const menu of role.menus) {
-        if (menu.permission) {
-          ownedPermissions.add(menu.permission);
-        }
-        if (menu.path) {
-          ownedPermissions.add(menu.path);
-        }
+    for (const { systemMenu: menu } of roleGrants) {
+      if (menu.permission) {
+        ownedPermissions.add(menu.permission);
+      }
+      if (menu.path) {
+        ownedPermissions.add(menu.path);
       }
     }
 

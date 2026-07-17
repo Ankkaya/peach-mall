@@ -28,6 +28,8 @@ model Tenant {
   users            User[]
   roles            Role[]
   menus            Menu[]
+  menuGrants       TenantMenuGrant[]
+  roleMenuGrants   RoleMenuGrant[]
   systemSettings  SystemSetting[]
   dictionaryTypes DictionaryType[]
   dictionaryItems DictionaryItem[]
@@ -50,6 +52,7 @@ model User {
   password  String
   name      String?
   avatarUrl String?
+  isEnabled Boolean   @default(true)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime? // 软删除标记
@@ -61,6 +64,7 @@ model User {
   @@unique([tenantId, username])
   @@unique([tenantId, email])
   @@index([tenantId])
+  @@index([isEnabled])
   @@index([deletedAt])
 }
 
@@ -80,9 +84,11 @@ model Role {
   users       User[]    @relation("UserRoles")
   // 角色与菜单多对多关系
   menus       Menu[]    @relation("RoleMenus")
+  menuGrants  RoleMenuGrant[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@index([deletedAt])
 }
@@ -118,6 +124,69 @@ model Menu {
   @@index([deletedAt])
   @@index([permission])
   @@index([isTenantGranted])
+}
+
+// 全平台唯一的菜单/按钮能力目录。租户只能通过授权关系使用，不能复制或覆盖定义。
+model SystemMenu {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique
+  name           String
+  path           String?
+  icon           String?
+  component      String?
+  redirect       String?
+  permission     String?
+  parentId       Int?
+  order          Int       @default(0)
+  hidden         Boolean   @default(false)
+  type           String    @default("menu")
+  isEnabled      Boolean   @default(true)
+  defaultGranted Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  parent       SystemMenu?       @relation("SystemMenuTree", fields: [parentId], references: [id])
+  children     SystemMenu[]      @relation("SystemMenuTree")
+  tenantGrants TenantMenuGrant[]
+  roleGrants   RoleMenuGrant[]
+
+  @@index([parentId])
+  @@index([permission])
+  @@index([deletedAt])
+  @@index([isEnabled])
+  @@index([defaultGranted])
+}
+
+// 平台授予租户的功能上限。
+model TenantMenuGrant {
+  tenantId     Int
+  systemMenuId Int
+  createdAt    DateTime   @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  systemMenu SystemMenu @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
+  roleGrants RoleMenuGrant[]
+
+  @@id([tenantId, systemMenuId])
+  @@index([systemMenuId])
+}
+
+// 租户内部角色权限，必须是 TenantMenuGrant 的子集。
+model RoleMenuGrant {
+  tenantId     Int
+  roleId       Int
+  systemMenuId Int
+  createdAt    DateTime   @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  systemMenu SystemMenu @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
+  tenantGrant TenantMenuGrant @relation(fields: [tenantId, systemMenuId], references: [tenantId, systemMenuId], onDelete: Cascade)
+
+  @@id([tenantId, roleId, systemMenuId])
+  @@index([roleId])
+  @@index([systemMenuId])
 }
 
 // ==================== 系统设施 ====================

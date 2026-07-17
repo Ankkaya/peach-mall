@@ -1,21 +1,13 @@
 <template>
-  <div class="page-container">
-    <PageToolbar>
-      <n-button v-if="platformAuthStore.hasPermission('platform:tenant:create')" type="primary" @click="handleCreate">
-        新增租户
-      </n-button>
-    </PageToolbar>
-
-    <PageTableCard>
-      <n-data-table
-        :columns="columns"
-        :data="tenants"
-        :loading="loading"
-        :scroll-x="tableScrollX"
-        :row-key="(row: Tenant) => row.id"
-        striped
-      />
-    </PageTableCard>
+  <PageContainer class="platform-tenants-view">
+    <BaseTable
+      :result="table"
+      show-create
+      create-label="新增租户"
+      create-permission="platform:tenant:create"
+      :permission-checker="platformAuthStore.hasPermission"
+      @create="handleCreate"
+    />
 
     <SmartFormContainer
       v-model:show="dialogVisible"
@@ -78,7 +70,7 @@
       width="620px"
     >
       <n-drawer-content
-        :title="`菜单权限同步${currentTenantName ? ` - ${currentTenantName}` : ''}`"
+        :title="`功能授权${currentTenantName ? ` - ${currentTenantName}` : ''}`"
         closable
       >
         <n-spin :show="menuGrantLoading">
@@ -92,23 +84,29 @@
             :checked-keys="selectedGrantedMenuIds"
             @update:checked-keys="handleGrantedMenuKeysUpdate"
           />
-          <n-empty v-else description="暂无可同步菜单权限" />
+          <n-empty v-else description="暂无可授权功能" />
         </n-spin>
         <template #footer>
           <n-space justify="end">
             <n-button @click="menuGrantDrawerVisible = false">取消</n-button>
             <n-button type="primary" :loading="menuGrantSubmitLoading" @click="handleSyncMenuGrants">
-              同步
+              保存授权
             </n-button>
           </n-space>
         </template>
       </n-drawer-content>
     </n-drawer>
-  </div>
+
+    <TenantAdminDrawer
+      v-model:show="adminDrawerVisible"
+      :tenant-id="currentAdminTenantId"
+      :tenant-name="currentAdminTenantName"
+    />
+  </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref, type VNode } from 'vue'
+import { computed, h, reactive, ref, type VNode } from 'vue'
 import type { DataTableColumns, FormInst, FormRules, TreeOption } from 'naive-ui'
 import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
@@ -121,16 +119,18 @@ import {
   updatePlatformTenantMenuGrants,
   updatePlatformTenant,
 } from '@/api/platform-saas'
-import PageTableCard from '@/components/common/PageTableCard.vue'
-import PageToolbar from '@/components/common/PageToolbar.vue'
+import BaseTable from '@/components/base/table/index.vue'
+import PageContainer from '@/components/common/PageContainer.vue'
 import SmartFormContainer from '@/components/common/SmartFormContainer.vue'
+import { useTable } from '@/composables/table/useTable'
+import TenantAdminDrawer from './modules/TenantAdminDrawer.vue'
 import { usePlatformAuthStore } from '@/store'
 import type { CreateTenantDto, Menu, SaasPlan, Tenant, UpdateTenantDto } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn, getTableScrollX } from '@/utils/table'
+import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
 import {
   collectGrantedMenuIds,
   formatTenantMenuGrantLabel,
-  getTenantMenuGrantSyncActions,
+  getTenantMenuGrantUpdateActions,
 } from '@/utils/tenant-menu-grants'
 
 type TenantForm = {
@@ -151,20 +151,21 @@ type TenantForm = {
 const platformAuthStore = usePlatformAuthStore()
 const message = useMessage()
 const dialog = useDialog()
-const loading = ref(false)
 const submitLoading = ref(false)
 const dialogVisible = ref(false)
 const menuGrantDrawerVisible = ref(false)
+const adminDrawerVisible = ref(false)
 const menuGrantLoading = ref(false)
 const menuGrantSubmitLoading = ref(false)
 const isEdit = ref(false)
-const tenants = ref<Tenant[]>([])
 const plans = ref<SaasPlan[]>([])
 const tenantMenus = ref<Menu[]>([])
 const selectedGrantedMenuIds = ref<number[]>([])
 const formRef = ref<FormInst>()
 const currentTenantId = ref<number>()
 const currentTenantName = ref('')
+const currentAdminTenantId = ref<number>()
+const currentAdminTenantName = ref('')
 
 const form = reactive<TenantForm>({
   name: '',
@@ -310,7 +311,14 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
           text: true,
           type: 'primary',
           onClick: () => handleConfigureMenuGrants(row),
-        }, { default: () => '权限同步' }))
+        }, { default: () => '功能授权' }))
+      }
+      if (platformAuthStore.hasPermission('platform:tenant:admin:view')) {
+        actions.push(h(NButton, {
+          text: true,
+          type: 'primary',
+          onClick: () => handleManageAdmins(row),
+        }, { default: () => '管理员账号' }))
       }
       if (platformAuthStore.hasPermission('platform:tenant:delete')) {
         actions.push(h(NButton, {
@@ -321,27 +329,26 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
       }
       return actions.length ? h(NSpace, null, { default: () => actions }) : '-'
     },
-  }, 4),
+  }, 5),
 ])
 
 const columns = createColumns()
-const tableScrollX = getTableScrollX(columns)
-
-const fetchData = async () => {
-  loading.value = true
-  try {
+const table = useTable<Tenant, Record<string, never>>({
+  key: 'platform-tenants',
+  mode: 'list',
+  initialQuery: {},
+  fetch: async () => {
     const [tenantList, planList] = await Promise.all([
       getPlatformTenants(),
       getPlatformPlans(),
     ])
-    tenants.value = tenantList
     plans.value = planList
-  } catch {
-    message.error('获取租户数据失败')
-  } finally {
-    loading.value = false
-  }
-}
+    return tenantList
+  },
+  columns,
+  rowKey: 'id',
+  onError: () => message.error('获取租户数据失败'),
+})
 
 const resetForm = () => {
   form.id = undefined
@@ -430,7 +437,7 @@ const handleSubmit = async () => {
         message.success('租户已创建')
       }
       dialogVisible.value = false
-      await fetchData()
+      await table.getData()
     } catch (error) {
       message.error((error as { message?: string }).message || '保存租户失败')
     } finally {
@@ -450,7 +457,7 @@ const handleToggleEnabled = (row: Tenant) => {
       try {
         await updatePlatformTenant(row.id, { isEnabled: nextEnabled })
         message.success(nextEnabled ? '租户已启用' : '租户已停用')
-        await fetchData()
+        await table.getData()
       } catch (error) {
         message.error((error as { message?: string }).message || '更新租户状态失败')
       }
@@ -477,6 +484,12 @@ const handleConfigureMenuGrants = async (row: Tenant) => {
   }
 }
 
+const handleManageAdmins = (row: Tenant) => {
+  currentAdminTenantId.value = row.id
+  currentAdminTenantName.value = row.name
+  adminDrawerVisible.value = true
+}
+
 const handleGrantedMenuKeysUpdate = (keys: Array<string | number>) => {
   selectedGrantedMenuIds.value = keys.map(Number).filter(Number.isFinite)
 }
@@ -492,9 +505,9 @@ const handleSyncMenuGrants = async () => {
     tenantMenus.value = menus
     selectedGrantedMenuIds.value = collectGrantedMenuIds(menus)
     menuGrantDrawerVisible.value = false
-    const syncActions = getTenantMenuGrantSyncActions()
+    const syncActions = getTenantMenuGrantUpdateActions()
     dialog.success({
-      title: '权限同步完成',
+      title: '功能授权已更新',
       content: () => h('div', { class: 'text-sm leading-6' }, [
         h('div', '系统已完成以下操作：'),
         h('ul', { class: 'mt-1 list-disc pl-5' }, syncActions.map(action => h('li', action))),
@@ -502,7 +515,7 @@ const handleSyncMenuGrants = async () => {
       positiveText: '知道了',
     })
   } catch (error) {
-    message.error((error as { message?: string }).message || '同步租户权限失败')
+    message.error((error as { message?: string }).message || '更新租户功能授权失败')
   } finally {
     menuGrantSubmitLoading.value = false
   }
@@ -518,7 +531,7 @@ const handleDelete = (row: Tenant) => {
       try {
         await deletePlatformTenant(row.id)
         message.success('租户已删除')
-        await fetchData()
+        await table.reloadAfterDelete()
       } catch (error) {
         message.error((error as { message?: string }).message || '删除租户失败')
       }
@@ -526,5 +539,8 @@ const handleDelete = (row: Tenant) => {
   })
 }
 
-onMounted(fetchData)
 </script>
+
+<style scoped lang="scss">
+.platform-tenants-view { @apply min-w-0; }
+</style>

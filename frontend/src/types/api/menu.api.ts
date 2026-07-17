@@ -6,6 +6,7 @@ import type { TreeQueryParams } from './common.api';
  * 创建菜单请求参数
  */
 export interface CreateMenuParams {
+  code: string;
   name: string;
   path?: string;
   icon?: string;
@@ -17,6 +18,8 @@ export interface CreateMenuParams {
   order?: number;
   hidden?: boolean;
   type?: 'menu' | 'button' | 'iframe';
+  isEnabled?: boolean;
+  defaultGranted?: boolean;
 }
 
 /**

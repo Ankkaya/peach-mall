@@ -5,12 +5,16 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { Observable, tap } from 'rxjs';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { LogAction, PlatformOperationAction } from '@prisma/client';
 
 @Injectable()
 export class OperationLogInterceptor implements NestInterceptor {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly tenantPrisma: TenantPrismaService,
+    private readonly platformPrisma: PlatformPrismaService,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const request = context.switchToHttp().getRequest();
@@ -66,8 +70,8 @@ export class OperationLogInterceptor implements NestInterceptor {
         return;
       }
 
-      await this.prisma.operationLog.create({
-        data: this.prisma.withTenantData({
+      await this.tenantPrisma.operationLog.create({
+        data: this.tenantPrisma.withTenantData({
           userId: user?.userId,
           username: user?.username,
           module,
@@ -105,7 +109,7 @@ export class OperationLogInterceptor implements NestInterceptor {
     error?: string;
   }): Promise<void> {
     const user = input.request.user;
-    await this.prisma.platformOperationLog.create({
+    await this.platformPrisma.platformOperationLog.create({
       data: {
         platformUserId: user?.userId,
         username: user?.username,

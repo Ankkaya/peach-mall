@@ -1,0 +1,35 @@
+# Local development overrides with frontend HMR and backend watch mode.
+# Usage: docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm prisma generate && pnpm start:dev"
+    environment:
+      NODE_ENV: development
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./backend:/app
+      - backend-node-modules:/app/node_modules
+    ports: !override
+      - "3001:3001"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    command: pnpm dev --host 0.0.0.0
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:3001
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    ports: !override
+      - "5173:5173"
+
+volumes:
+  backend-node-modules:
+  frontend-node-modules:

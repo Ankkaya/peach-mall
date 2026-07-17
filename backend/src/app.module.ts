@@ -11,6 +11,7 @@ import { SystemSettingsModule } from './domains/system-settings/system-settings.
 import { UploadRecordsModule } from './domains/upload-records/upload-records.module';
 import { UsersModule } from './domains/users/users.module';
 import { PlatformAuthModule } from './domains/platform-auth/platform-auth.module';
+import { PlatformAccountsModule } from './domains/platform-accounts/platform-accounts.module';
 import { SaasModule } from './domains/saas/saas.module';
 import { IconAssetsModule } from './infrastructure/icon-assets/icon-assets.module';
 import { MinioModule } from './infrastructure/minio/minio.module';
@@ -28,6 +29,7 @@ import { AppController } from './app.controller';
     IconAssetsModule,
     AuthModule,
     PlatformAuthModule,
+    PlatformAccountsModule,
     SaasModule,
     DictionariesModule,
     UsersModule,

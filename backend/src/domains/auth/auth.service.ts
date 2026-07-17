@@ -5,7 +5,7 @@ import { LoginDto } from './dto/login.dto';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { CryptoKeysService } from './services/crypto-keys.service';
 import { LoginThrottleService } from './services/login-throttle.service';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { RedisService } from '@/infrastructure/redis/redis.service';
 import { TenantAccessService } from '@/domains/saas/tenant-access.service';
 import { LoginLogType } from '@prisma/client';
@@ -23,7 +23,7 @@ export class AuthService {
     private jwtService: JwtService,
     private readonly cryptoKeys: CryptoKeysService,
     private readonly loginThrottle: LoginThrottleService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: TenantPrismaService,
     private readonly redis: RedisService,
     private readonly tenantAccess: TenantAccessService,
   ) {}

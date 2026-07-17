@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { CreateDictionaryItemDto } from './dto/create-dictionary-item.dto';
 import { CreateDictionaryTypeDto } from './dto/create-dictionary-type.dto';
 import { QueryDictionaryItemDto } from './dto/query-dictionary-item.dto';
@@ -10,7 +10,7 @@ import { DictionaryItemVo, DictionaryTypeVo } from './vo';
 
 @Injectable()
 export class DictionariesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: TenantPrismaService) {}
 
   async createType(dto: CreateDictionaryTypeDto) {
     const code = dto.code.trim();

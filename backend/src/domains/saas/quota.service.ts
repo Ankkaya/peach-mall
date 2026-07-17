@@ -1,5 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { PrismaService } from '@/infrastructure/prisma/prisma.service';
+import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
+import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 
 type ActiveSubscription = {
   plan?: {
@@ -10,7 +11,10 @@ type ActiveSubscription = {
 
 @Injectable()
 export class QuotaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: TenantPrismaService,
+    private readonly platformPrisma: PlatformPrismaService,
+  ) {}
 
   async assertCanCreateUser(): Promise<void> {
     const tenantId = this.prisma.requireTenantId();
@@ -55,7 +59,7 @@ export class QuotaService {
   }
 
   private async getTenantSubscription(tenantId: number): Promise<ActiveSubscription | null> {
-    return this.prisma.tenantSubscription.findFirst({
+    return this.platformPrisma.tenantSubscription.findFirst({
       where: {
         tenantId,
         deletedAt: null,

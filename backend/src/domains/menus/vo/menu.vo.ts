@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class MenuVo {
+  @ApiProperty({ description: '全局稳定编码' })
+  code: string;
+
   @ApiProperty({ description: '菜单ID' })
   id: number;
 
@@ -34,17 +37,24 @@ export class MenuVo {
   @ApiProperty({ description: '是否隐藏' })
   hidden: boolean;
 
-  @ApiProperty({ description: '是否已从平台同步到当前租户' })
+  @ApiProperty({ description: '当前租户是否已获得该功能授权' })
   isTenantGranted: boolean;
 
   @ApiProperty({ description: '类型' })
   type: string;
+
+  @ApiProperty({ description: '系统功能是否启用' })
+  isEnabled: boolean;
+
+  @ApiProperty({ description: '新租户是否默认开通' })
+  defaultGranted: boolean;
 
   @ApiProperty({ description: '子菜单', type: [MenuVo], nullable: true })
   children?: MenuVo[];
 
   static fromEntity(entity: any): MenuVo {
     const vo: MenuVo = {
+      code: entity.code ?? `legacy:${entity.id}`,
       id: entity.id,
       name: entity.name,
       path: entity.path,
@@ -58,6 +68,8 @@ export class MenuVo {
       hidden: entity.hidden,
       isTenantGranted: entity.isTenantGranted ?? true,
       type: entity.type,
+      isEnabled: entity.isEnabled ?? true,
+      defaultGranted: entity.defaultGranted ?? true,
     };
 
     if (entity.children && entity.children.length > 0) {

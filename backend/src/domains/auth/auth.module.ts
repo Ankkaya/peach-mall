@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { UsersModule } from '../users/users.module';
-import { CryptoKeysService } from './services/crypto-keys.service';
+import { CryptoKeysModule } from './services/crypto-keys.module';
 import { LoginThrottleService } from './services/login-throttle.service';
 import { SaasModule } from '@/domains/saas/saas.module';
 
@@ -13,6 +13,7 @@ import { SaasModule } from '@/domains/saas/saas.module';
   imports: [
     UsersModule,
     SaasModule,
+    CryptoKeysModule,
     PassportModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'your-secret-key',
@@ -20,7 +21,7 @@ import { SaasModule } from '@/domains/saas/saas.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, CryptoKeysService, LoginThrottleService],
-  exports: [AuthService, CryptoKeysService],
+  providers: [AuthService, JwtStrategy, LoginThrottleService],
+  exports: [AuthService],
 })
 export class AuthModule {}

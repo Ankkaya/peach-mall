@@ -7,7 +7,9 @@ describe('TenantAccessService', () => {
       tenant: {
         findFirst: jest.fn().mockResolvedValue(tenant),
       },
+      runWithTenantBypass: jest.fn(),
     };
+    prisma.runWithTenantBypass.mockImplementation((_metadata, callback) => callback(prisma));
 
     return {
       service: new TenantAccessService(prisma as any),
@@ -16,7 +18,7 @@ describe('TenantAccessService', () => {
   }
 
   it('allows an active tenant with an active non-expired subscription', async () => {
-    const { service } = createService({
+    const { service, prisma } = createService({
       id: 1,
       isEnabled: true,
       deletedAt: null,
@@ -27,6 +29,13 @@ describe('TenantAccessService', () => {
     });
 
     await expect(service.assertTenantUsable(1)).resolves.toBeUndefined();
+    expect(prisma.runWithTenantBypass).toHaveBeenCalledWith(
+      expect.objectContaining({
+        caller: 'TenantAccessService.assertTenantUsable',
+        affectedModels: ['Tenant', 'TenantSubscription'],
+      }),
+      expect.any(Function),
+    );
   });
 
   it('rejects missing tenants', async () => {

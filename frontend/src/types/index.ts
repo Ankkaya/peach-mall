@@ -143,6 +143,7 @@ export interface UpdateTenantDto {
 export interface User {
   id: number
   username: string
+  isEnabled: boolean
   email?: string
   avatar?: string
   avatarUrl?: string
@@ -235,6 +236,7 @@ export interface UpdateDictionaryItemDto extends Partial<CreateDictionaryItemDto
 // 菜单
 export interface Menu {
   id: number
+  code: string
   name: string
   path?: string
   icon?: string
@@ -247,6 +249,8 @@ export interface Menu {
   hidden: boolean
   isTenantGranted: boolean
   type: 'menu' | 'button' | 'iframe'
+  isEnabled: boolean
+  defaultGranted: boolean
   createdAt: string
   updatedAt: string
   children?: Menu[]
@@ -254,6 +258,7 @@ export interface Menu {
 
 // 创建菜单
 export interface CreateMenuDto {
+  code: string
   name: string
   path?: string
   icon?: string
@@ -265,6 +270,8 @@ export interface CreateMenuDto {
   order?: number
   hidden?: boolean
   type?: 'menu' | 'button' | 'iframe'
+  isEnabled?: boolean
+  defaultGranted?: boolean
 }
 
 // 更新菜单

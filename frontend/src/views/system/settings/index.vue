@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container">
+  <div class="system-settings-view page-container">
     <n-card class="bg-container transition-theme">
       <n-tabs type="line" animated>
         <n-tab-pane name="mini-program" tab="小程序配置">
@@ -161,15 +161,10 @@ onMounted(async () => {
 });
 </script>
 
-<style scoped>
-:deep(.n-tabs-nav) {
-  justify-content: flex-start !important;
-}
-:deep(.n-tabs-tab) {
-  flex: 0 0 auto !important;
-  padding: 0 16px 12px 16px !important;
-}
-:deep(.n-tabs-pad) {
-  padding-top: 16px !important;
+<style scoped lang="scss">
+.system-settings-view {
+  :deep(.n-tabs-nav) { @apply justify-start; }
+  :deep(.n-tabs-tab) { @apply flex-none px-4 pb-3; }
+  :deep(.n-tabs-pad) { @apply pt-4; }
 }
 </style>
