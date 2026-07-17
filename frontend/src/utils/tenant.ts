@@ -1,4 +1,5 @@
 const TENANT_ID_STORAGE_KEY = 'tenant_id'
+const TENANT_CODE_STORAGE_KEY = 'tenant_code'
 const DEFAULT_TENANT_ID = (import.meta as ImportMeta & {
   env?: { VITE_TENANT_ID?: string }
 }).env?.VITE_TENANT_ID || '1'
@@ -39,4 +40,16 @@ export function setTenantId(tenantId: string) {
 
 export function clearTenantId() {
   getStorage()?.removeItem(TENANT_ID_STORAGE_KEY)
+}
+
+export function getTenantCode() {
+  return getStorage()?.getItem(TENANT_CODE_STORAGE_KEY) || ''
+}
+
+export function setTenantCode(tenantCode: string) {
+  const normalized = tenantCode.trim().toLowerCase()
+  if (!/^[a-z0-9_-]{2,64}$/.test(normalized)) {
+    throw new Error('租户编码格式无效')
+  }
+  getStorage()?.setItem(TENANT_CODE_STORAGE_KEY, normalized)
 }

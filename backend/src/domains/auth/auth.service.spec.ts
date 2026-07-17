@@ -58,6 +58,13 @@ describe('AuthService refresh tokens', () => {
     const tenantAccess = {
       assertTenantUsable: jest.fn().mockResolvedValue(undefined),
     };
+    const tenancyConfig = { isSingle: jest.fn().mockReturnValue(false) };
+    const tenantContext = {
+      run: jest.fn((_context, callback) => callback()),
+    };
+    const tenantLookup = {
+      resolveActiveTenantId: jest.fn().mockResolvedValue(1),
+    };
 
     const service = new AuthService(
       usersService as any,
@@ -67,6 +74,9 @@ describe('AuthService refresh tokens', () => {
       prisma as any,
       redis as any,
       tenantAccess as any,
+      tenancyConfig as any,
+      tenantContext as any,
+      tenantLookup as any,
     );
 
     return { service, usersService, jwtService, cryptoKeys, loginThrottle, prisma, redis, tenantAccess };

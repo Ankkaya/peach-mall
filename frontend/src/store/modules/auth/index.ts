@@ -6,6 +6,7 @@ import { getUserMenus } from '@/api/user'
 import router from '@/router'
 import { encryptPassword } from '@/utils/crypto'
 import { clearAuthTokens, getAccessToken, setAuthTokens } from '@/utils/auth-refresh'
+import { setTenantId } from '@/utils/tenant'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getAccessToken())
@@ -86,11 +87,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // 登录（密码使用 RSA 公钥加密后传输）
-  const login = async (username: string, password: string) => {
+  const login = async (tenantCode: string, username: string, password: string) => {
     loading.value = true
     try {
       const cipher = await encryptPassword(password)
-      const res = await loginApi({ username, password: cipher })
+      const res = await loginApi({ tenantCode, username, password: cipher })
+      setTenantId(String(res.user.tenantId))
       token.value = res.token
       user.value = res.user
       setAuthTokens({ token: res.token, refreshToken: res.refreshToken })

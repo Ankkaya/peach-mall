@@ -24,6 +24,11 @@ export interface UpdateUserParams {
   name?: string;
 }
 
+export interface UpdateCurrentUserParams {
+  email?: string;
+  name?: string;
+}
+
 /**
  * 重置用户密码请求参数
  */

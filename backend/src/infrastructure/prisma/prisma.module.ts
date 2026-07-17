@@ -4,6 +4,7 @@ import { PrismaService } from './prisma.service';
 import { TenantPrismaService } from './tenant-prisma.service';
 import { TenantRelationPolicy } from './tenant-relation-policy';
 import { PlatformPrismaService } from './platform-prisma.service';
+import { TenantLookupService } from './tenant-lookup.service';
 
 @Global()
 @Module({
@@ -13,7 +14,8 @@ import { PlatformPrismaService } from './platform-prisma.service';
     TenantRelationPolicy,
     TenantPrismaService,
     PlatformPrismaService,
+    TenantLookupService,
   ],
-  exports: [TenantPrismaService, PlatformPrismaService],
+  exports: [TenantPrismaService, PlatformPrismaService, TenantLookupService],
 })
 export class PrismaModule {}

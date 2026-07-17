@@ -17,11 +17,15 @@ describe('UsersService.update avatarUrl', () => {
       requireTenantId: jest.fn().mockReturnValue(1),
       withTenantWhere: jest.fn((where = {}) => ({ ...where, tenantId: 1 })),
       withTenantData: jest.fn((data) => ({ ...data, tenantId: 1 })),
+      getTenantOwnerId: jest.fn().mockResolvedValue(null),
       user: {
         create: jest.fn(),
         findFirst: jest.fn(),
+        findMany: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn(),
       },
+      role: { findFirst: jest.fn() },
     };
     const quota = {
       assertCanCreateUser: jest.fn().mockResolvedValue(undefined),
@@ -158,5 +162,23 @@ describe('UsersService.update avatarUrl', () => {
       },
     });
     expect(result.avatarUrl).toBeNull();
+  });
+
+  it('rejects deleting the tenant owner', async () => {
+    const { service, prisma } = createService();
+    prisma.getTenantOwnerId.mockResolvedValue(7);
+
+    await expect(service.remove(7)).rejects.toThrow('租户所有者不能删除');
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a batch containing the tenant owner', async () => {
+    const { service, prisma } = createService();
+    prisma.getTenantOwnerId.mockResolvedValue(7);
+
+    await expect(service.removeMany([3, 7, 9])).rejects.toThrow('租户所有者不能删除');
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 });

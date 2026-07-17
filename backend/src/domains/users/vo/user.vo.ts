@@ -2,6 +2,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import { RoleVo } from '@/roles/vo/role.vo';
 
 export class UserVo {
+  @ApiProperty({ description: '所属租户内部ID' })
+  tenantId: number;
+
+  @ApiProperty({ description: '是否为租户所有者' })
+  isTenantOwner: boolean;
+
   @ApiProperty({ description: '用户ID' })
   id: number;
 
@@ -28,6 +34,8 @@ export class UserVo {
 
   static fromEntity(entity: any): UserVo {
     return {
+      tenantId: entity.tenantId,
+      isTenantOwner: entity.isTenantOwner === true,
       id: entity.id,
       username: entity.username,
       email: entity.email,

@@ -24,8 +24,10 @@ model Tenant {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   deletedAt    DateTime?
+  ownerUserId  Int?         @unique
 
-  users            User[]
+  users            User[]   @relation("TenantUsers")
+  owner            User?    @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
   roles            Role[]
   menus            Menu[]
   menuGrants       TenantMenuGrant[]
@@ -41,6 +43,7 @@ model Tenant {
   @@index([deletedAt])
   @@index([isEnabled])
   @@index([status])
+  @@unique([id, ownerUserId])
 }
 
 // 用户模型
@@ -57,12 +60,14 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime? // 软删除标记
 
-  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  tenant      Tenant    @relation("TenantUsers", fields: [tenantId], references: [id])
+  ownedTenant Tenant?   @relation("TenantOwner")
   // 用户与角色多对多关系
   roles     Role[]    @relation("UserRoles")
 
   @@unique([tenantId, username])
   @@unique([tenantId, email])
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@index([isEnabled])
   @@index([deletedAt])

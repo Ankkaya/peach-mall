@@ -5,7 +5,57 @@
   </PageContainer>
 </template>
 <script setup lang="ts">
-import { h, type VNode } from 'vue';import type { DataTableColumns } from 'naive-ui';import { NButton,NSpace,NTag,useDialog,useMessage } from 'naive-ui';import dayjs from 'dayjs';import { deletePlatformPlan,getPlatformPlans } from '@/api/platform-saas';import BaseTable from '@/components/base/table/index.vue';import PageContainer from '@/components/common/PageContainer.vue';import { useTable } from '@/composables/table/useTable';import { useTableOperate,type TableOperateType } from '@/composables/table/useTableOperate';import { usePlatformAuthStore } from '@/store';import type { SaasPlan } from '@/types';import { autoFitTableColumns,createActionColumn,createIndexColumn } from '@/utils/table';import PlanOperateModal from './modules/PlanOperateModal.vue'
-const authStore=usePlatformAuthStore();const message=useMessage();const dialog=useDialog();const {visible:operateVisible,operateType,editingData,openCreate,openEdit}=useTableOperate<SaasPlan>();const formatLimit=(value?:number|null,unit='')=>value==null?'不限':`${value}${unit}`;const columns:DataTableColumns<SaasPlan>=autoFitTableColumns([createIndexColumn<SaasPlan>(),{title:'名称',key:'name'},{title:'编码',key:'code'},{title:'状态',key:'isEnabled',render:row=>h(NTag,{type:row.isEnabled?'success':'error',bordered:false},{default:()=>row.isEnabled?'启用':'停用'})},{title:'价格',key:'priceCents',render:row=>`¥${(row.priceCents/100).toFixed(2)}`},{title:'用户上限',key:'userLimit',render:row=>formatLimit(row.userLimit,'人')},{title:'存储上限',key:'storageLimitMb',render:row=>formatLimit(row.storageLimitMb,'MB')},{title:'订阅天数',key:'durationDays',render:row=>formatLimit(row.durationDays,'天')},{title:'创建时间',key:'createdAt',render:row=>row.createdAt?dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss'):'-'},createActionColumn<SaasPlan>({title:'操作',key:'actions',render:row=>{const actions:VNode[]=[];if(authStore.hasPermission('platform:plan:update'))actions.push(h(NButton,{text:true,type:'primary',onClick:()=>openEdit(row)},{default:()=> '编辑'}));if(authStore.hasPermission('platform:plan:delete'))actions.push(h(NButton,{text:true,type:'error',onClick:()=>handleDelete(row)},{default:()=> '删除'}));return actions.length?h(NSpace,null,{default:()=>actions}):'-'}},2)]);const table=useTable<SaasPlan,Record<string,never>>({key:'platform-plans',mode:'list',initialQuery:{},fetch:getPlatformPlans,columns,rowKey:'id',onError:()=>message.error('获取套餐列表失败')});async function handleSubmitted(type:TableOperateType){type==='create'?await table.getDataByPage():await table.getData()}function handleDelete(row:SaasPlan){dialog.warning({title:'删除套餐',content:`确定删除套餐「${row.name}」吗？`,positiveText:'删除',negativeText:'取消',onPositiveClick:async()=>{try{await deletePlatformPlan(row.id);await table.reloadAfterDelete();message.success('套餐已删除')}catch(error){message.error((error as {message?:string}).message||'删除套餐失败')}}})}
+import { h, ref, type VNode } from 'vue'
+import type { DataTableColumns } from 'naive-ui'
+import { NButton, NSpace, NSwitch, useDialog, useMessage } from 'naive-ui'
+import dayjs from 'dayjs'
+import { deletePlatformPlan, getPlatformPlans, updatePlatformPlan } from '@/api/platform-saas'
+import BaseTable from '@/components/base/table/index.vue'
+import PageContainer from '@/components/common/PageContainer.vue'
+import { useTable } from '@/composables/table/useTable'
+import { useTableOperate, type TableOperateType } from '@/composables/table/useTableOperate'
+import { usePlatformAuthStore } from '@/store'
+import type { SaasPlan } from '@/types'
+import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
+import PlanOperateModal from './modules/PlanOperateModal.vue'
+
+const authStore = usePlatformAuthStore()
+const message = useMessage()
+const dialog = useDialog()
+const statusUpdatingId = ref<number>()
+const { visible: operateVisible, operateType, editingData, openCreate, openEdit } = useTableOperate<SaasPlan>()
+const formatLimit = (value?: number | null, unit = '') => value == null ? '不限' : `${value}${unit}`
+const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
+  createIndexColumn<SaasPlan>(),
+  { title: '名称', key: 'name' },
+  { title: '编码', key: 'code' },
+  { title: '状态', key: 'isEnabled', render: row => h(NSwitch, {
+    value: row.isEnabled,
+    loading: statusUpdatingId.value === row.id,
+    disabled: !authStore.hasPermission('platform:plan:update') || statusUpdatingId.value !== undefined,
+    'onUpdate:value': value => void updatePlanStatus(row, value),
+  }, { checked: () => '启用', unchecked: () => '停用' }) },
+  { title: '价格', key: 'priceCents', render: row => `¥${(row.priceCents / 100).toFixed(2)}` },
+  { title: '用户上限', key: 'userLimit', render: row => formatLimit(row.userLimit, '人') },
+  { title: '存储上限', key: 'storageLimitMb', render: row => formatLimit(row.storageLimitMb, 'MB') },
+  { title: '订阅天数', key: 'durationDays', render: row => formatLimit(row.durationDays, '天') },
+  { title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' },
+  createActionColumn<SaasPlan>({ title: '操作', key: 'actions', render: row => {
+    const actions: VNode[] = []
+    if (authStore.hasPermission('platform:plan:update')) actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openEdit(row) }, { default: () => '编辑' }))
+    if (authStore.hasPermission('platform:plan:delete')) actions.push(h(NButton, { text: true, type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
+    return actions.length ? h(NSpace, null, { default: () => actions }) : '-'
+  } }, 2),
+])
+const table = useTable<SaasPlan, Record<string, never>>({ key: 'platform-plans', mode: 'list', initialQuery: {}, fetch: getPlatformPlans, columns, rowKey: 'id', onError: () => message.error('获取套餐列表失败') })
+async function updatePlanStatus(row: SaasPlan, isEnabled: boolean) {
+  if (statusUpdatingId.value !== undefined) return
+  statusUpdatingId.value = row.id
+  try { await updatePlatformPlan(row.id, { isEnabled }); message.success(isEnabled ? '套餐已启用' : '套餐已停用'); await table.getData() }
+  catch (error) { message.error((error as { message?: string }).message || '更新套餐状态失败') }
+  finally { statusUpdatingId.value = undefined }
+}
+async function handleSubmitted(type: TableOperateType) { type === 'create' ? await table.getDataByPage() : await table.getData() }
+function handleDelete(row: SaasPlan) { dialog.warning({ title: '删除套餐', content: `确定删除套餐「${row.name}」吗？`, positiveText: '删除', negativeText: '取消', onPositiveClick: async () => { try { await deletePlatformPlan(row.id); await table.reloadAfterDelete(); message.success('套餐已删除') } catch (error) { message.error((error as { message?: string }).message || '删除套餐失败') } } }) }
 </script>
 <style scoped lang="scss">.platform-plans-view{@apply min-w-0;}</style>

@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { ref, shallowRef, toRaw } from 'vue'
 import type { Ref } from 'vue'
 
 export type TableOperateType = 'create' | 'edit'
@@ -8,8 +8,15 @@ export interface UseTableOperateOptions<T> {
 }
 
 function cloneRow<T>(row: T): T {
-  if (typeof structuredClone === 'function') return structuredClone(row)
-  return JSON.parse(JSON.stringify(row)) as T
+  const rawRow = toRaw(row)
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(rawRow)
+    } catch {
+      // Fall through for values that structuredClone cannot copy.
+    }
+  }
+  return JSON.parse(JSON.stringify(rawRow)) as T
 }
 
 /** Manages create/edit UI state without knowing about APIs or table refresh rules. */

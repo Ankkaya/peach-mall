@@ -19,6 +19,7 @@ import { OperationLogInterceptor } from './common/interceptors/operation-log.int
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
 import { TenantPrismaService } from './infrastructure/prisma/tenant-prisma.service';
+import { TenancyConfigService } from './common/tenant/tenancy-config.service';
 
 function isTruthyEnv(value: string | undefined, defaultValue = false): boolean {
   if (value === undefined || value === '') {
@@ -89,6 +90,12 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     rawBody: true,
   });
+  const tenancyConfig = app.get(TenancyConfigService);
+  logger.log(
+    tenancyConfig.isSingle()
+      ? `🏢 租户模式: single（固定租户 ${tenancyConfig.defaultTenantId}）`
+      : '🏢 租户模式: multi',
+  );
 
   const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
   if (corsOrigins.length > 0) {

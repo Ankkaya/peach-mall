@@ -83,6 +83,15 @@ export class TenantPrismaService {
     return this.tenantContext.requireTenantId();
   }
 
+  async getTenantOwnerId(): Promise<number | null> {
+    const tenantId = this.requireTenantId();
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: tenantId, deletedAt: null },
+      select: { ownerUserId: true },
+    });
+    return tenant?.ownerUserId ?? null;
+  }
+
   async replaceRoleMenuGrants(roleId: number, systemMenuIds: number[]): Promise<void> {
     const tenantId = this.requireTenantId();
     const uniqueIds = Array.from(new Set(systemMenuIds));

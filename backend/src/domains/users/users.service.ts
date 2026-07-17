@@ -93,14 +93,18 @@ export class UsersService {
       throw new NotFoundException('用户不存在');
     }
 
-    return UserWithRolesVo.fromEntity(user);
+    return UserWithRolesVo.fromEntity(await this.withOwnerFlag(user));
   }
 
   async findAll() {
     const users = await this.prisma.user.findMany({
       where: this.prisma.withTenantWhere({ deletedAt: null }),
     });
-    return UserVo.fromEntities(users);
+    const ownerUserId = await this.prisma.getTenantOwnerId();
+    return UserVo.fromEntities(users.map((user) => ({
+      ...user,
+      isTenantOwner: user.id === ownerUserId,
+    })));
   }
 
   async update(id: number, updateUserDto: UpdateUserDto) {
@@ -181,6 +185,7 @@ export class UsersService {
   }
 
   async remove(id: number) {
+    await this.assertNotTenantOwner([id]);
     const user = await this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         id,
@@ -220,6 +225,7 @@ export class UsersService {
     if (uniqueIds.length === 0) {
       return { count: 0, ids: [] };
     }
+    await this.assertNotTenantOwner(uniqueIds);
 
     const users = await this.prisma.user.findMany({
       where: this.prisma.withTenantWhere({ id: { in: uniqueIds }, deletedAt: null }),
@@ -435,6 +441,20 @@ export class UsersService {
       iconUrl: await this.iconAssetsService.resolveIconUrl(menu.icon),
       ...(children ? { children } : {}),
     };
+  }
+
+  private async assertNotTenantOwner(userIds: number[]): Promise<void> {
+    const ownerUserId = await this.prisma.getTenantOwnerId();
+    if (ownerUserId !== null && userIds.includes(ownerUserId)) {
+      throw new ConflictException('租户所有者不能删除');
+    }
+  }
+
+  private async withOwnerFlag<T extends { id: number }>(
+    user: T,
+  ): Promise<T & { isTenantOwner: boolean }> {
+    const ownerUserId = await this.prisma.getTenantOwnerId();
+    return { ...user, isTenantOwner: user.id === ownerUserId };
   }
 
 }

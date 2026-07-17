@@ -25,3 +25,12 @@ export const refreshToken = (data: RefreshTokenParams) => {
 export const getCurrentUser = () => {
   return api.get<AuthApi.GetCurrentUser>('/auth/me')
 }
+
+export interface DeploymentConfig {
+  tenancyMode: 'multi' | 'single'
+  tenantSelectionEnabled: boolean
+}
+
+export const getDeploymentConfig = () => {
+  return api.get<DeploymentConfig>('/deployment')
+}

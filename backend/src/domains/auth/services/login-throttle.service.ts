@@ -26,9 +26,10 @@ export class LoginThrottleService {
   /** 登录前调用：若已锁定则抛出异常；Redis 不可用时降级放行 */
   async assertNotLocked(username: string, ip: string): Promise<void> {
     const keys = this.buildKeys(username, ip);
+    const redis = this.tenantRedis();
     let lockTtls: number[];
     try {
-      lockTtls = await Promise.all(keys.lockKeys.map((k) => this.ttl(k)));
+      lockTtls = await Promise.all(keys.lockKeys.map((k) => this.ttl(redis, k)));
     } catch (err) {
       this.warnDegrade('assertNotLocked', err);
       return;
@@ -45,14 +46,15 @@ export class LoginThrottleService {
   /** 登录失败时调用：累计 + 必要时上锁；Redis 不可用时静默降级 */
   async recordFailure(username: string, ip: string): Promise<number> {
     const { failKeys, lockKeys } = this.buildKeys(username, ip);
+    const redis = this.tenantRedis();
     let maxCount = 0;
     try {
       for (let i = 0; i < failKeys.length; i++) {
-        const count = await this.incr(failKeys[i], this.windowSec);
+        const count = await this.incr(redis, failKeys[i], this.windowSec);
         maxCount = Math.max(maxCount, count);
         if (count >= this.maxFails) {
-          await this.redis.set(lockKeys[i], '1', this.lockSec);
-          await this.redis.del(failKeys[i]);
+          await redis.set(lockKeys[i], '1', this.lockSec);
+          await redis.del(failKeys[i]);
         }
       }
     } catch (err) {
@@ -64,9 +66,10 @@ export class LoginThrottleService {
   /** 登录成功调用：清零计数与锁；Redis 不可用时静默降级 */
   async reset(username: string, ip: string): Promise<void> {
     const { failKeys, lockKeys } = this.buildKeys(username, ip);
+    const redis = this.tenantRedis();
     try {
       await Promise.all(
-        [...failKeys, ...lockKeys].map((k) => this.redis.del(k)),
+        [...failKeys, ...lockKeys].map((k) => redis.del(k)),
       );
     } catch (err) {
       this.warnDegrade('reset', err);
@@ -81,24 +84,27 @@ export class LoginThrottleService {
 
   private buildKeys(username: string, ip: string) {
     const u = username?.toLowerCase()?.trim() || 'unknown';
-    const tenantScope = this.tenantContext.getTenantId() ?? 'global';
     return {
-      failKeys: [`login:fail:tenant:${tenantScope}:ip:${ip}`, `login:fail:tenant:${tenantScope}:user:${u}`],
-      lockKeys: [`login:lock:tenant:${tenantScope}:ip:${ip}`, `login:lock:tenant:${tenantScope}:user:${u}`],
+      failKeys: [`login:fail:ip:${ip}`, `login:fail:user:${u}`],
+      lockKeys: [`login:lock:ip:${ip}`, `login:lock:user:${u}`],
     };
   }
 
+  private tenantRedis() {
+    return this.redis.forTenant(this.tenantContext.requireTenantId());
+  }
+
   /** Redis INCR + 首次设置过期时间 */
-  private async incr(key: string, ttlSec: number): Promise<number> {
-    const count = await this.redis.incr(key);
+  private async incr(redis: ReturnType<RedisService['forTenant']>, key: string, ttlSec: number): Promise<number> {
+    const count = await redis.incr(key);
     if (count === 1) {
-      await this.redis.expire(key, ttlSec);
+      await redis.expire(key, ttlSec);
     }
     return count;
   }
 
-  private async ttl(key: string): Promise<number> {
-    const v = await this.redis.ttl(key);
+  private async ttl(redis: ReturnType<RedisService['forTenant']>, key: string): Promise<number> {
+    const v = await redis.ttl(key);
     return v > 0 ? v : 0;
   }
 }

@@ -4,6 +4,7 @@ import {
   dateToEndOfDayIso,
   formatDateRangeDuration,
   formatDateRangeSummary,
+  formatSubscriptionDuration,
   getDateRangeEndIso,
   getDateRangeStartIso,
   isoRangeToPickerRange,
@@ -71,6 +72,18 @@ test('formats date range duration for compact table display', () => {
     '10 天',
   )
   assert.equal(formatDateRangeDuration(null), '')
+})
+
+test('formats subscription duration with an exclusive expiry boundary', () => {
+  assert.equal(
+    formatSubscriptionDuration('2026-07-01T08:00:00.000Z', '2026-07-31T08:00:00.000Z'),
+    '30 天，1 个月',
+  )
+  assert.equal(formatSubscriptionDuration(null, null), '')
+  assert.equal(
+    formatSubscriptionDuration('2026-07-31T08:00:00.000Z', '2026-07-01T08:00:00.000Z'),
+    '',
+  )
 })
 
 test('converts picker ranges and single dates to rounded ISO strings', () => {

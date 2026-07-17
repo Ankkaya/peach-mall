@@ -1,7 +1,16 @@
-import { IsString } from 'class-validator';
+import { IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class LoginDto {
+  @ApiProperty({
+    example: 'tenant_demo',
+    description: '租户公开编码；multi 模式必填，single 模式忽略',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-zA-Z0-9_-]{2,64}$/)
+  tenantCode?: string;
+
   @ApiProperty({
     example: 'admin',
     description: '用户名',

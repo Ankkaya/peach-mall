@@ -168,7 +168,7 @@ export class TenantBootstrapService {
     }
 
     const hashedPassword = await bcrypt.hash(dto.adminPassword, 10);
-    await tx.user.create({
+    const owner = await tx.user.create({
       data: {
         tenantId,
         username: dto.adminUsername.trim(),
@@ -179,6 +179,10 @@ export class TenantBootstrapService {
           connect: [{ id: adminRole.id }],
         },
       },
+    });
+    await tx.tenant.update({
+      where: { id: tenantId },
+      data: { ownerUserId: owner.id },
     });
 
     await this.seedDictionaries(tx, tenantId);

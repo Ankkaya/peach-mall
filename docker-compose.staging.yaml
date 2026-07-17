@@ -25,6 +25,8 @@ services:
       ENABLE_SWAGGER: ${ENABLE_SWAGGER:-true}
       CORS_ORIGINS: ${CORS_ORIGINS:?测试环境必须设置 CORS_ORIGINS}
       NODE_ENV: staging
+      TENANCY_MODE: ${TENANCY_MODE:-multi}
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-}
     ports: !override
       - "3001:3001"
     restart: unless-stopped

@@ -108,7 +108,7 @@
 <script setup lang="ts">
 import { computed, h, reactive, ref, type VNode } from 'vue'
 import type { DataTableColumns, FormInst, FormRules, TreeOption } from 'naive-ui'
-import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpace, NSwitch, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
 import {
   createPlatformTenant,
@@ -157,6 +157,7 @@ const menuGrantDrawerVisible = ref(false)
 const adminDrawerVisible = ref(false)
 const menuGrantLoading = ref(false)
 const menuGrantSubmitLoading = ref(false)
+const statusUpdatingId = ref<number>()
 const isEdit = ref(false)
 const plans = ref<SaasPlan[]>([])
 const tenantMenus = ref<Menu[]>([])
@@ -235,24 +236,19 @@ const formatLimit = (override?: number | null, planValue?: number | null, unit =
   return '不限'
 }
 
-const getTenantStatusMeta = (row: Tenant) => {
-  if (!row.isEnabled || row.status === 'DISABLED') {
-    return { label: '停用', type: 'error' as const }
-  }
-  return { label: '启用', type: 'success' as const }
-}
-
 const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
   createIndexColumn<Tenant>(),
   { title: '租户名称', key: 'name' },
   { title: '编码', key: 'code' },
   {
     title: '状态',
-    key: 'status',
-    render: (row) => {
-      const meta = getTenantStatusMeta(row)
-      return h(NTag, { type: meta.type, bordered: false }, { default: () => meta.label })
-    },
+    key: 'isEnabled',
+    render: row => h(NSwitch, {
+      value: row.isEnabled,
+      loading: statusUpdatingId.value === row.id,
+      disabled: !platformAuthStore.hasPermission('platform:tenant:update') || statusUpdatingId.value !== undefined,
+      'onUpdate:value': value => void handleToggleEnabled(row, value),
+    }, { checked: () => '启用', unchecked: () => '停用' }),
   },
   {
     title: '套餐',
@@ -300,11 +296,6 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
           type: 'primary',
           onClick: () => handleEdit(row),
         }, { default: () => '编辑' }))
-        actions.push(h(NButton, {
-          text: true,
-          type: row.isEnabled ? 'warning' : 'success',
-          onClick: () => handleToggleEnabled(row),
-        }, { default: () => row.isEnabled ? '停用' : '启用' }))
       }
       if (platformAuthStore.hasPermission('platform:tenant:permissions')) {
         actions.push(h(NButton, {
@@ -329,7 +320,7 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
       }
       return actions.length ? h(NSpace, null, { default: () => actions }) : '-'
     },
-  }, 5),
+  }, 4),
 ])
 
 const columns = createColumns()
@@ -446,23 +437,18 @@ const handleSubmit = async () => {
   })
 }
 
-const handleToggleEnabled = (row: Tenant) => {
-  const nextEnabled = !row.isEnabled
-  dialog.warning({
-    title: nextEnabled ? '启用租户' : '停用租户',
-    content: `确定${nextEnabled ? '启用' : '停用'}租户「${row.name}」吗？`,
-    positiveText: '确定',
-    negativeText: '取消',
-    onPositiveClick: async () => {
-      try {
-        await updatePlatformTenant(row.id, { isEnabled: nextEnabled })
-        message.success(nextEnabled ? '租户已启用' : '租户已停用')
-        await table.getData()
-      } catch (error) {
-        message.error((error as { message?: string }).message || '更新租户状态失败')
-      }
-    },
-  })
+const handleToggleEnabled = async (row: Tenant, isEnabled: boolean) => {
+  if (statusUpdatingId.value !== undefined) return
+  statusUpdatingId.value = row.id
+  try {
+    await updatePlatformTenant(row.id, { isEnabled })
+    message.success(isEnabled ? '租户已启用' : '租户已停用')
+    await table.getData()
+  } catch (error) {
+    message.error((error as { message?: string }).message || '更新租户状态失败')
+  } finally {
+    statusUpdatingId.value = undefined
+  }
 }
 
 const handleConfigureMenuGrants = async (row: Tenant) => {

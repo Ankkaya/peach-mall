@@ -5,6 +5,7 @@ import type { User } from '@/types';
  * 登录请求参数
  */
 export interface LoginParams {
+  tenantCode: string;
   username: string;
   password: string;
 }

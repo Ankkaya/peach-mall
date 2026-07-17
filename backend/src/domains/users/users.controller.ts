@@ -15,6 +15,7 @@ import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ResetUserPasswordDto } from './dto/reset-user-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateCurrentUserDto } from './dto/update-current-user.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
@@ -45,6 +46,12 @@ export class UsersController {
   @ApiOperation({ summary: '获取当前登录用户信息' })
   getCurrentUser(@Request() req) {
     return this.usersService.findById(req.user.userId);
+  }
+
+  @Patch('me')
+  @ApiOperation({ summary: '更新当前登录用户信息' })
+  updateCurrentUser(@Request() req, @Body() dto: UpdateCurrentUserDto) {
+    return this.usersService.update(req.user.userId, dto);
   }
 
   @Get(':id')

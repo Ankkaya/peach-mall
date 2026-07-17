@@ -61,6 +61,10 @@ interface RetriableRequestConfig extends InternalAxiosRequestConfig {
 let refreshRequest: Promise<AuthResponse> | null = null
 
 function attachTenantHeader(config: InternalAxiosRequestConfig) {
+  // 登录使用请求体中的公开 tenantCode；未认证阶段不发送内部数据库 ID。
+  if (config.url === '/auth/login') {
+    return config
+  }
   const tenantId = getTenantId()
   if (tenantId) {
     config.headers.tenant_id = tenantId

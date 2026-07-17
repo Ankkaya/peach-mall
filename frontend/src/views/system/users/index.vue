@@ -48,7 +48,7 @@
 <script setup lang="ts">
 import { h, ref, type VNode } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
-import { NAvatar, NButton, NImage, NSpace, useDialog, useMessage } from 'naive-ui'
+import { NAvatar, NButton, NImage, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
 import { batchDeleteUsers, deleteUser, getUsers } from '@/api/user'
 import BaseTable from '@/components/base/table/index.vue'
@@ -82,7 +82,7 @@ const batchDeleteLoading = ref(false)
 const formatDate = (date: string) => dayjs(date).format('YYYY-MM-DD HH:mm:ss')
 
 const createColumns = (): DataTableColumns<User> => autoFitTableColumns([
-  { type: 'selection', width: 48, fixed: 'left' },
+  { type: 'selection', width: 48, fixed: 'left', disabled: row => row.isTenantOwner },
   createIndexColumn<User>(() => (pagination.page - 1) * pagination.pageSize),
   {
     title: '头像',
@@ -94,7 +94,18 @@ const createColumns = (): DataTableColumns<User> => autoFitTableColumns([
         })
       : h(NAvatar, { round: true, size: 36 }, { default: () => row.name?.slice(0, 1) || row.username.slice(0, 1) || 'U' }),
   },
-  { title: '用户名', key: 'username' },
+  {
+    title: '用户名',
+    key: 'username',
+    render: row => h(NSpace, { align: 'center', wrap: false }, {
+      default: () => [
+        row.username,
+        ...(row.isTenantOwner
+          ? [h(NTag, { type: 'warning', size: 'small' }, { default: () => '租户所有者' })]
+          : []),
+      ],
+    }),
+  },
   { title: '邮箱', key: 'email', render: row => row.email || '-' },
   { title: '姓名', key: 'name', render: row => row.name || '-' },
   { title: '创建时间', key: 'createdAt', render: row => formatDate(row.createdAt) },
@@ -110,7 +121,7 @@ const createColumns = (): DataTableColumns<User> => autoFitTableColumns([
         actions.push(h(NButton, { text: true, type: 'warning', onClick: () => openPassword(row) }, { default: () => '重置密码' }))
         actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openEdit(row) }, { default: () => '编辑' }))
       }
-      if (authStore.hasPermission('system:user:delete')) {
+      if (authStore.hasPermission('system:user:delete') && !row.isTenantOwner) {
         actions.push(h(NButton, { text: true, type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
       }
       return actions.length ? h(NSpace, null, { default: () => actions }) : '-'

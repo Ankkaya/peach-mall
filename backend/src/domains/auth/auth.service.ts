@@ -10,6 +10,9 @@ import { RedisService } from '@/infrastructure/redis/redis.service';
 import { TenantAccessService } from '@/domains/saas/tenant-access.service';
 import { LoginLogType } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { TenancyConfigService } from '@/common/tenant/tenancy-config.service';
+import { TenantContextService } from '@/common/tenant/tenant-context.service';
+import { TenantLookupService } from '@/infrastructure/prisma/tenant-lookup.service';
 
 type AuthTokenPayload = {
   sub: number;
@@ -26,6 +29,9 @@ export class AuthService {
     private readonly prisma: TenantPrismaService,
     private readonly redis: RedisService,
     private readonly tenantAccess: TenantAccessService,
+    private readonly tenancyConfig: TenancyConfigService,
+    private readonly tenantContext: TenantContextService,
+    private readonly tenantLookup: TenantLookupService,
   ) {}
 
   async register(createUserDto: CreateUserDto) {
@@ -36,6 +42,16 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto, ip = 'unknown', userAgent?: string) {
+    const tenantId = this.tenancyConfig.isSingle()
+      ? this.tenancyConfig.defaultTenantId!
+      : await this.tenantLookup.resolveActiveTenantId(loginDto.tenantCode || '');
+
+    return this.tenantContext.run({ tenantId }, () =>
+      this.loginWithinTenant(loginDto, ip, userAgent),
+    );
+  }
+
+  private async loginWithinTenant(loginDto: LoginDto, ip: string, userAgent?: string) {
     const username = loginDto.username;
 
     // ① 锁定校验：超过失败阈值则直接拒绝

@@ -15,8 +15,8 @@
         size="large"
         @keydown.enter.prevent="handleLogin"
       >
-        <n-form-item label="租户 ID" path="tenantId">
-          <n-input v-model:value="form.tenantId" name="tenant" placeholder="请输入租户 ID" autocomplete="organization" />
+        <n-form-item v-if="tenantSelectionEnabled" label="租户编码" path="tenantCode">
+          <n-input v-model:value="form.tenantCode" name="tenant" placeholder="请输入企业租户编码" autocomplete="organization" />
         </n-form-item>
         <n-form-item label="用户名" path="username">
           <n-input v-model:value="form.username" name="username" placeholder="请输入用户名" autocomplete="username" />
@@ -47,14 +47,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { onMounted, ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store'
 import { useThemeStore } from '@/store/modules/theme'
 import type { FormInst, FormRules } from 'naive-ui'
 import { useMessage } from 'naive-ui'
 import ThemeSchemaSwitch from '@/components/common/ThemeSchemaSwitch.vue'
-import { getTenantId, normalizeTenantId, setTenantId } from '@/utils/tenant'
+import { getTenantCode, setTenantCode } from '@/utils/tenant'
+import { getDeploymentConfig } from '@/api/auth'
 
 const router = useRouter()
 const route = useRoute()
@@ -62,16 +63,18 @@ const authStore = useAuthStore()
 const themeStore = useThemeStore()
 const formRef = ref<FormInst>()
 const message = useMessage()
+const tenantSelectionEnabled = ref(true)
 
 const form = reactive({
-  tenantId: getTenantId(),
+  tenantCode: getTenantCode(),
   username: '',
   password: ''
 })
 
 const rules: FormRules = {
-  tenantId: [
-    { required: true, message: '请输入租户 ID', trigger: 'blur' }
+  tenantCode: [
+    { required: true, message: '请输入租户编码', trigger: 'blur' },
+    { pattern: /^[a-zA-Z0-9_-]{2,64}$/, message: '租户编码格式无效', trigger: 'blur' }
   ],
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
@@ -83,20 +86,26 @@ const rules: FormRules = {
   ]
 }
 
+onMounted(async () => {
+  try {
+    const deployment = await getDeploymentConfig()
+    tenantSelectionEnabled.value = deployment.tenantSelectionEnabled
+  } catch {
+    // 获取失败时保持 multi 模式的安全默认值，继续要求租户 ID。
+    tenantSelectionEnabled.value = true
+  }
+})
+
 const handleLogin = async () => {
   if (authStore.loading) return
   if (!formRef.value) return
 
   await formRef.value.validate(async (errors) => {
     if (!errors) {
-      const tenantId = normalizeTenantId(form.tenantId)
-      if (!tenantId) {
-        message.error('租户 ID 必须是正整数')
-        return
+      if (tenantSelectionEnabled.value) {
+        setTenantCode(form.tenantCode)
       }
-
-      setTenantId(tenantId)
-      const success = await authStore.login(form.username, form.password)
+      const success = await authStore.login(form.tenantCode, form.username, form.password)
       if (success) {
         const redirect = route.query.redirect as string || '/dashboard'
         router.push(redirect)

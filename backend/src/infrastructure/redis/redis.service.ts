@@ -3,6 +3,47 @@ import { createClient, RedisClientType } from 'redis';
 
 type TokenType = 'access' | 'refresh';
 
+type RedisScope = 'tenant' | 'platform' | 'global';
+
+export class ScopedRedisClient {
+  constructor(
+    private readonly service: RedisService,
+    private readonly prefix: string,
+  ) {}
+
+  set(key: string, value: string, ttl?: number) {
+    return this.service.set(this.key(key), value, ttl);
+  }
+
+  get(key: string) {
+    return this.service.get(this.key(key));
+  }
+
+  del(key: string) {
+    return this.service.del(this.key(key));
+  }
+
+  incr(key: string) {
+    return this.service.incr(this.key(key));
+  }
+
+  expire(key: string, ttl: number) {
+    return this.service.expire(this.key(key), ttl);
+  }
+
+  ttl(key: string) {
+    return this.service.ttl(this.key(key));
+  }
+
+  key(key: string): string {
+    const normalized = key?.trim();
+    if (!normalized || normalized.startsWith(':') || normalized.endsWith(':')) {
+      throw new Error('Redis key 必须是非空且不以冒号开头或结尾');
+    }
+    return `${this.prefix}:${normalized}`;
+  }
+}
+
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private client: RedisClientType;
@@ -36,6 +77,24 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (this.client?.isOpen) {
       await this.client.disconnect();
     }
+  }
+
+  /** 租户数据必须通过此命名空间访问，避免不同租户共享裸 key。 */
+  forTenant(tenantId: number): ScopedRedisClient {
+    if (!Number.isInteger(tenantId) || tenantId <= 0) {
+      throw new Error('tenantId 必须是正整数');
+    }
+    return this.scoped('tenant', tenantId);
+  }
+
+  /** 平台后台数据命名空间，不与任何租户共享。 */
+  forPlatform(): ScopedRedisClient {
+    return this.scoped('platform');
+  }
+
+  /** 仅用于确实跨租户共享的数据。 */
+  forGlobal(): ScopedRedisClient {
+    return this.scoped('global');
   }
 
   // Token相关操作
@@ -121,7 +180,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // 通用Redis操作（可选，用于扩展）
+  // 底层 Redis 操作。业务代码应优先通过 forTenant/forPlatform/forGlobal 使用，
+  // 仅基础设施代码可以直接传入已经完整限定命名空间的 key。
   async set(key: string, value: string, ttl?: number): Promise<void> {
     try {
       const options = ttl ? { EX: ttl } : undefined;
@@ -203,10 +263,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   private buildTokenKey(tenantId: number, userId: number, type: TokenType): string {
-    return `token:${type}:${tenantId}:${userId}`;
+    return this.forTenant(tenantId).key(`token:${type}:${userId}`);
   }
 
   private buildPlatformTokenKey(userId: number, type: TokenType): string {
-    return `platform:token:${type}:${userId}`;
+    return this.forPlatform().key(`token:${type}:${userId}`);
+  }
+
+  private scoped(scope: RedisScope, id?: number): ScopedRedisClient {
+    return new ScopedRedisClient(this, id === undefined ? scope : `${scope}:${id}`);
   }
 }

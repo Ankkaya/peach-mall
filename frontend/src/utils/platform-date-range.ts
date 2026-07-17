@@ -43,6 +43,7 @@ export function normalizeDateRange(value?: DateRangeValue): DateRangeValue {
 
 const DAYS_PER_MONTH = 30
 const MONTHS_PER_YEAR = 12
+const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 function getDurationParts(days: number) {
   const totalMonths = Math.floor(days / DAYS_PER_MONTH)
@@ -102,6 +103,19 @@ export function formatDateRangeDuration(value?: DateRangeValue) {
   const days = getRangeDays(range)
   const converted = formatConvertedDuration(days)
 
+  return converted ? `${days} 天，${converted}` : `${days} 天`
+}
+
+export function formatSubscriptionDuration(startsAt?: string | null, expiresAt?: string | null) {
+  const start = parseTime(startsAt)
+  const end = parseTime(expiresAt)
+  if (start === null || end === null || end < start) {
+    return ''
+  }
+
+  // expiresAt is an exclusive boundary, so a subscription from day 1 to day 31 lasts 30 days.
+  const days = Math.ceil((end - start) / MS_PER_DAY)
+  const converted = formatConvertedDuration(days)
   return converted ? `${days} 天，${converted}` : `${days} 天`
 }
 

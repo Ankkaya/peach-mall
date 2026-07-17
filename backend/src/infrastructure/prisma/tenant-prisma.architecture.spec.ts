@@ -18,6 +18,7 @@ const UNRESTRICTED_PRISMA_IMPORT_ALLOWLIST = [
   'src/infrastructure/prisma/platform-prisma.service.ts',
   'src/infrastructure/prisma/prisma.module.ts',
   'src/infrastructure/prisma/tenant-prisma.service.ts',
+  'src/infrastructure/prisma/tenant-lookup.service.ts',
   'src/infrastructure/prisma/tenant-relation-policy.ts',
 ] as const;
 
@@ -92,6 +93,9 @@ describe('tenant Prisma architecture boundary', () => {
       'utf8',
     );
 
-    expect(prismaModule).toContain('exports: [TenantPrismaService, PlatformPrismaService]');
+    expect(prismaModule).toContain(
+      'exports: [TenantPrismaService, PlatformPrismaService, TenantLookupService]',
+    );
+    expect(prismaModule).not.toMatch(/exports:\s*\[[^\]]*\bPrismaService\b/);
   });
 });

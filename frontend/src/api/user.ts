@@ -4,6 +4,7 @@ import type {
   QueryUserParams,
   CreateUserParams,
   UpdateUserParams,
+  UpdateCurrentUserParams,
   ResetUserPasswordParams,
   AssignUserRolesParams,
   BatchDeleteUsersParams,
@@ -28,6 +29,10 @@ export const getUsers = async (params?: QueryUserParams) => {
 // 获取当前登录用户
 export const getCurrentUser = () => {
   return api.get<UserApi.Current>('/users/me')
+}
+
+export const updateCurrentUser = (data: UpdateCurrentUserParams) => {
+  return api.patch<UserApi.Current>('/users/me', data)
 }
 
 // 获取单个用户

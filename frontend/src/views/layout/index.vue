@@ -6,7 +6,18 @@
       preset="card"
       style="width: 520px"
     >
-      <n-descriptions label-placement="left" :column="1" bordered>
+      <n-form v-if="profileEditing" ref="profileFormRef" :model="profileForm" :rules="profileRules" label-width="70px">
+        <n-form-item label="用户名">
+          <n-input :value="user?.username || ''" disabled />
+        </n-form-item>
+        <n-form-item label="姓名" path="name">
+          <n-input v-model:value="profileForm.name" placeholder="请输入姓名" />
+        </n-form-item>
+        <n-form-item label="邮箱" path="email">
+          <n-input v-model:value="profileForm.email" placeholder="请输入邮箱" />
+        </n-form-item>
+      </n-form>
+      <n-descriptions v-else label-placement="left" :column="1" bordered>
         <n-descriptions-item label="用户名">
           {{ user?.username || '-' }}
         </n-descriptions-item>
@@ -22,7 +33,14 @@
       </n-descriptions>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="profileDialogVisible = false">关闭</n-button>
+          <template v-if="profileEditing">
+            <n-button @click="cancelProfileEdit">取消</n-button>
+            <n-button type="primary" :loading="profileSubmitting" @click="saveProfile">保存</n-button>
+          </template>
+          <template v-else>
+            <n-button @click="profileDialogVisible = false">关闭</n-button>
+            <n-button type="primary" @click="startProfileEdit">编辑</n-button>
+          </template>
         </n-space>
       </template>
     </n-modal>
@@ -166,7 +184,7 @@ import {
   MenuOutline,
 } from '@vicons/ionicons5'
 import { NIcon, useMessage } from 'naive-ui'
-import type { MenuOption } from 'naive-ui'
+import type { FormInst, FormRules, MenuOption } from 'naive-ui'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ThemeSchemaSwitch from '@/components/common/ThemeSchemaSwitch.vue'
 import TabBar from '@/components/TabBar/index.vue'
@@ -176,6 +194,7 @@ import { APP_TITLE } from '@/constants/app'
 import { localStg } from '@/utils/storage'
 import { resolveFileUrl } from '@/utils/file-url'
 import { getTenantId, normalizeTenantId, setTenantId } from '@/utils/tenant'
+import { updateCurrentUser } from '@/api/user'
 
 interface BreadcrumbItem {
   title: string
@@ -194,6 +213,13 @@ const sidebarCollapsedWidth = 64
 const sidebarExpandedWidth = 208
 const sidebarCollapsed = ref(localStg.get<boolean>('layoutSidebarCollapsed') ?? false)
 const profileDialogVisible = ref(false)
+const profileEditing = ref(false)
+const profileSubmitting = ref(false)
+const profileFormRef = ref<FormInst>()
+const profileForm = reactive({ name: '', email: '' })
+const profileRules: FormRules = {
+  email: [{ type: 'email', message: '请输入正确的邮箱格式', trigger: ['blur', 'input'] }],
+}
 const tenantDialogVisible = ref(false)
 const tenantForm = reactive({
   tenantId: getTenantId(),
@@ -219,6 +245,41 @@ const userAvatarUrl = computed(() => resolveFileUrl(user.value?.avatarUrl))
 const userRoleNames = computed(() => (
   authStore.user?.roles?.map(role => role.name).filter(Boolean).join('、') || ''
 ))
+
+const startProfileEdit = () => {
+  profileForm.name = user.value?.name || ''
+  profileForm.email = user.value?.email || ''
+  profileEditing.value = true
+  profileFormRef.value?.restoreValidation()
+}
+
+const cancelProfileEdit = () => {
+  profileEditing.value = false
+}
+
+watch(profileDialogVisible, visible => {
+  if (!visible) profileEditing.value = false
+})
+
+const saveProfile = async () => {
+  if (!profileFormRef.value) return
+  try {
+    await profileFormRef.value.validate()
+    profileSubmitting.value = true
+    await updateCurrentUser({
+      name: profileForm.name.trim(),
+      ...(profileForm.email.trim() ? { email: profileForm.email.trim() } : {}),
+    })
+    await authStore.fetchUser()
+    profileEditing.value = false
+    message.success('个人信息已更新')
+  } catch (error) {
+    if (Array.isArray(error)) return
+    message.error((error as { message?: string }).message || '个人信息更新失败')
+  } finally {
+    profileSubmitting.value = false
+  }
+}
 const activeMenu = computed(() => route.path)
 const breadcrumbs = computed<BreadcrumbItem[]>(() => {
   if (route.path === '/dashboard') {

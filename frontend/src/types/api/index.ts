@@ -35,6 +35,7 @@ export type {
 export type {
   UserApi,
   CreateUserParams,
+  UpdateCurrentUserParams,
   UpdateUserParams,
   ResetUserPasswordParams,
   AssignUserRolesParams,

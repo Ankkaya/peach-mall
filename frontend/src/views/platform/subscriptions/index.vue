@@ -19,7 +19,7 @@ import { useTable } from '@/composables/table/useTable'
 import { usePlatformAuthStore } from '@/store'
 import type { SubscriptionStatus, TenantSubscription } from '@/types'
 import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
-import { formatDateRangeDuration, isoRangeToPickerRange } from '@/utils/platform-date-range'
+import { formatSubscriptionDuration } from '@/utils/platform-date-range'
 
 const platformAuthStore = usePlatformAuthStore()
 const message = useMessage()
@@ -35,7 +35,7 @@ const formatDateTime = (value?: string | null) => {
 
 const formatDateRange = (row: TenantSubscription) => {
   const rangeText = `${formatDate(row.startsAt)} 至 ${formatDate(row.expiresAt)}`
-  const durationText = formatDateRangeDuration(isoRangeToPickerRange(row.startsAt, row.expiresAt))
+  const durationText = formatSubscriptionDuration(row.startsAt, row.expiresAt)
   return durationText ? `${rangeText}（${durationText}）` : rangeText
 }
 

@@ -73,6 +73,8 @@ services:
       JWT_SECRET: your-super-secret-jwt-key-change-in-production
       JWT_REFRESH_SECRET: your-super-secret-refresh-key-change-in-production
       NODE_ENV: development
+      TENANCY_MODE: ${TENANCY_MODE:-multi}
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-}
       ENABLE_SWAGGER: true
       CORS_ORIGINS: http://localhost:8080,http://localhost:5173
       MINIO_ENDPOINT: minio

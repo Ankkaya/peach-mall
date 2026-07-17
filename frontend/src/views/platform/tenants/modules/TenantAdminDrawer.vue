@@ -1,5 +1,5 @@
 <template>
-  <n-drawer class="tenant-admin-drawer" :show="show" placement="right" width="760" @update:show="emit('update:show', $event)">
+  <n-drawer class="tenant-admin-drawer" :show="show" placement="right" width="60%" @update:show="emit('update:show', $event)">
     <n-drawer-content :title="`管理员账号${tenantName ? ` - ${tenantName}` : ''}`" closable>
       <BaseTable
         :result="adminTable"
@@ -50,7 +50,7 @@
 <script setup lang="ts">
 import { h, reactive, ref, watch, type VNode } from 'vue'
 import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
-import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpace, NSwitch, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
 import {
   createTenantAdmin,
@@ -72,8 +72,8 @@ const props = defineProps<{ show: boolean; tenantId?: number; tenantName?: strin
 const emit = defineEmits<{ 'update:show': [value: boolean] }>()
 const authStore = usePlatformAuthStore()
 const message = useMessage()
-const dialog = useDialog()
 const submitting = ref(false)
+const statusUpdatingId = ref<number>()
 const formVisible = ref(false)
 const passwordVisible = ref(false)
 const editingId = ref<number>()
@@ -97,21 +97,32 @@ const columns: DataTableColumns<TenantAdminAccount> = autoFitTableColumns([
   { title: '用户名', key: 'username' },
   { title: '姓名', key: 'name', render: row => row.name || '-' },
   { title: '邮箱', key: 'email', render: row => row.email || '-' },
-  { title: '状态', key: 'isEnabled', render: row => h(NTag, { type: row.isEnabled ? 'success' : 'error', bordered: false }, { default: () => row.isEnabled ? '启用' : '停用' }) },
+  {
+    title: '状态',
+    key: 'isEnabled',
+    render: row => h(NSwitch, {
+      value: row.isEnabled,
+      loading: statusUpdatingId.value === row.id,
+      disabled: !authStore.hasPermission('platform:tenant:admin:update') || statusUpdatingId.value !== undefined,
+      'onUpdate:value': value => void toggleEnabled(row, value),
+    }, {
+      checked: () => '启用',
+      unchecked: () => '停用',
+    }),
+  },
   { title: '创建时间', key: 'createdAt', render: row => dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') },
   createActionColumn<TenantAdminAccount>({
     title: '操作', key: 'actions', render: row => {
       const actions: VNode[] = []
       if (authStore.hasPermission('platform:tenant:admin:update')) {
         actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openEdit(row) }, { default: () => '编辑' }))
-        actions.push(h(NButton, { text: true, type: row.isEnabled ? 'warning' : 'success', onClick: () => toggleEnabled(row) }, { default: () => row.isEnabled ? '停用' : '启用' }))
       }
       if (authStore.hasPermission('platform:tenant:admin:reset-password')) {
         actions.push(h(NButton, { text: true, type: 'warning', onClick: () => openPassword(row) }, { default: () => '重置密码' }))
       }
       return actions.length ? h(NSpace, null, { default: () => actions }) : '-'
     },
-  }, 3),
+  }, 2),
 ])
 
 const adminTable = useTable<TenantAdminAccount, Record<string, never>>({
@@ -152,16 +163,19 @@ const submitForm = async () => {
     finally { submitting.value = false }
   })
 }
-const toggleEnabled = (row: TenantAdminAccount) => dialog.warning({
-  title: row.isEnabled ? '停用管理员' : '启用管理员',
-  content: `确定${row.isEnabled ? '停用' : '启用'}「${row.username}」吗？`,
-  positiveText: '确定', negativeText: '取消',
-  onPositiveClick: async () => {
-    if (!props.tenantId) return
-    try { await updateTenantAdmin(props.tenantId, row.id, { isEnabled: !row.isEnabled }); message.success('账号状态已更新'); await adminTable.getData() }
-    catch (error) { message.error((error as { message?: string }).message || '更新账号状态失败') }
-  },
-})
+const toggleEnabled = async (row: TenantAdminAccount, isEnabled: boolean) => {
+  if (!props.tenantId || statusUpdatingId.value !== undefined) return
+  statusUpdatingId.value = row.id
+  try {
+    await updateTenantAdmin(props.tenantId, row.id, { isEnabled })
+    message.success(isEnabled ? '账号已启用' : '账号已停用')
+    await adminTable.getData()
+  } catch (error) {
+    message.error((error as { message?: string }).message || '更新账号状态失败')
+  } finally {
+    statusUpdatingId.value = undefined
+  }
+}
 const openPassword = (row: TenantAdminAccount) => { passwordTargetId.value = row.id; passwordForm.password = ''; passwordVisible.value = true }
 const submitPassword = async () => {
   if (!passwordFormRef.value || !props.tenantId || !passwordTargetId.value) return
@@ -181,5 +195,5 @@ watch(() => [props.show, props.tenantId] as const, ([visible]) => {
 </script>
 
 <style scoped lang="scss">
-.tenant-admin-drawer { width: 760px; }
+.tenant-admin-drawer { width: 60%; }
 </style>

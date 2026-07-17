@@ -141,6 +141,8 @@ export interface UpdateTenantDto {
 
 // 用户
 export interface User {
+  tenantId: number
+  isTenantOwner: boolean
   id: number
   username: string
   isEnabled: boolean
