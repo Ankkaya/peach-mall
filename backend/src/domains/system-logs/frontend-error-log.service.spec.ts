@@ -20,6 +20,7 @@ describe('FrontendErrorLogService', () => {
   const tenantContext = { getTenantId: jest.fn<number | undefined, []>(() => 7), run: jest.fn((_c, cb) => cb()) };
   const requestContext = { get: jest.fn(() => ({ userId: 9, username: 'admin' })) };
   const sanitizer = { sanitize: jest.fn((value) => value) };
+  const metrics = { recordFrontendError: jest.fn() };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -37,6 +38,7 @@ describe('FrontendErrorLogService', () => {
       tenantContext as any,
       requestContext as any,
       sanitizer as any,
+      metrics as any,
     );
   }
 
@@ -55,6 +57,19 @@ describe('FrontendErrorLogService', () => {
       create: expect.objectContaining({ tenantId: 7, fingerprint: event.fingerprint }),
     }));
     expect(platformPrisma.frontendErrorLog.upsert).not.toHaveBeenCalled();
+    expect(metrics.recordFrontendError).toHaveBeenCalledWith({ kind: 'error' });
+  });
+
+  it('classifies a stable white-screen signal and remains fail-open when metrics fail', async () => {
+    metrics.recordFrontendError.mockImplementationOnce(() => { throw new Error('metrics down'); });
+    await expect(service().ingest({
+      appId: 'tenant-admin',
+      origin: 'https://admin.example.com',
+      ip: '203.0.113.7',
+      rawBytes: 100,
+      event: { ...event, message: 'WhiteScreenError: application root remained empty after load' },
+    })).resolves.toBeDefined();
+    expect(metrics.recordFrontendError).toHaveBeenCalledWith({ kind: 'white_screen' });
   });
 
   it('uses the platform delegate for an allowlisted platform app', async () => {

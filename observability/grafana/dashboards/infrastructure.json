@@ -1,0 +1,53 @@
+{
+  "annotations": {"list": []},
+  "description": "Host, container and dependency saturation and availability.",
+  "editable": false,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [{"title": "Overview", "type": "link", "url": "/grafana/d/platform-overview"}],
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"mappings": [{"options": {"0": {"color": "red", "text": "DOWN"}, "1": {"color": "green", "text": "UP"}}, "type": "value"}]}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0}, "id": 1,
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["min"], "values": false}},
+      "targets": [{"expr": "min(up{job=~\"$application\"})", "refId": "A"}],
+      "title": "Overall component health", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0}, "id": 2,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"expr": "1 - avg by (instance) (rate(node_cpu_seconds_total{job=~\"$application\",mode=\"idle\"}[5m]))", "legendFormat": "CPU {{instance}}", "refId": "A"},
+        {"expr": "1 - (node_memory_MemAvailable_bytes{job=~\"$application\"} / node_memory_MemTotal_bytes{job=~\"$application\"})", "legendFormat": "Memory {{instance}}", "refId": "B"}
+      ],
+      "title": "Host CPU and memory", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 10, "x": 0, "y": 8}, "id": 3,
+      "options": {"displayMode": "gradient", "orientation": "horizontal", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "topk(10, 1 - (node_filesystem_avail_bytes{job=~\"$application\",fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{job=~\"$application\",fstype!~\"tmpfs|overlay\"}))", "legendFormat": "{{instance}} {{mountpoint}}", "refId": "A"}],
+      "title": "Disk utilization", "type": "bargauge"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"links": [{"title": "Open target", "url": "/grafana/connections/datasources/edit/prometheus"}]}, "overrides": []},
+      "gridPos": {"h": 10, "w": 14, "x": 10, "y": 8}, "id": 4,
+      "options": {"cellHeight": "sm", "showHeader": true},
+      "targets": [{"expr": "max by (job, instance) (up{job=~\"$application\"})", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Dependency and exporter status", "type": "table"
+    }
+  ],
+  "refresh": "30s", "schemaVersion": 41,
+  "tags": ["provisioned", "infrastructure", "capacity"],
+  "templating": {"list": [
+    {"current": {"text": "All", "value": "$__all"}, "includeAll": true, "label": "Environment", "multi": true, "name": "environment", "query": "development,staging,production", "type": "custom"},
+    {"allValue": ".*", "current": {"text": "All", "value": "$__all"}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "definition": "label_values(up, job)", "includeAll": true, "label": "Application / component", "multi": true, "name": "application", "query": {"query": "label_values(up, job)", "refId": "VariableQueryEditor-Application"}, "refresh": 1, "type": "query"}
+  ]},
+  "time": {"from": "now-6h", "to": "now"}, "timezone": "browser",
+  "title": "Infrastructure", "uid": "infrastructure", "version": 1
+}

@@ -20,19 +20,21 @@ describe('PlatformLoginLogService', () => {
         : jest.fn().mockResolvedValue({ acceptedBy: 'postgresql' }),
     };
     const sanitizer = new SensitiveDataSanitizer();
+    const metrics = { recordLoginSecurity: jest.fn() };
     const logger = { error: jest.fn() };
     const service = new PlatformLoginLogService(
       prisma as any,
       requestContext as any,
       delivery as any,
       sanitizer as any,
+      metrics as any,
       logger as any,
     );
-    return { service, prisma, delivery, logger };
+    return { service, prisma, delivery, metrics, logger };
   }
 
   it('writes platform success through PlatformPrismaService with correlation fields', async () => {
-    const { service, prisma } = createService();
+    const { service, prisma, metrics } = createService();
 
     await service.record({
       type: LoginLogType.LOGIN,
@@ -53,6 +55,11 @@ describe('PlatformLoginLogService', () => {
         type: LoginLogType.LOGIN,
         success: true,
       }),
+    });
+    expect(metrics.recordLoginSecurity).toHaveBeenCalledWith({
+      type: LoginLogType.LOGIN,
+      success: true,
+      reasonCode: 'LOGIN_SUCCESS',
     });
   });
 

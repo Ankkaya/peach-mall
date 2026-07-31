@@ -1,0 +1,70 @@
+{
+  "annotations": {"list": []},
+  "description": "Platform request health, latency, errors and component availability. Environment is a deployment context filter; application is always a bounded scrape job.",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {"title": "API performance", "type": "link", "url": "/grafana/d/api-performance"},
+    {"title": "Application errors", "type": "link", "url": "/grafana/d/application-errors"}
+  ],
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Current successful and failed request rate.",
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "id": 1,
+      "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "sum(rate(http_server_duration_ms_count{job=~\"$application\"}[5m]))", "legendFormat": "requests", "refId": "A"}],
+      "title": "Current request rate",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Request rate split by bounded status class.",
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0},
+      "id": 2,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "sum by (status_class) (rate(http_server_duration_ms_count{job=~\"$application\"}[5m]))", "legendFormat": "{{status_class}}", "refId": "A"}],
+      "title": "Request outcomes over time",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Five-minute P95 by normalized route; dynamic identifiers are collapsed before metric emission.",
+      "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "id": 3,
+      "options": {"displayMode": "gradient", "legend": {"displayMode": "list", "placement": "bottom"}, "orientation": "horizontal", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(http_server_duration_ms_bucket{job=~\"$application\"}[5m]))))", "legendFormat": "{{route}}", "refId": "A"}],
+      "title": "Slowest normalized routes",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Scrape health links directly to the infrastructure dashboard for diagnosis.",
+      "fieldConfig": {"defaults": {"links": [{"title": "Open infrastructure", "url": "/grafana/d/infrastructure"}], "mappings": [{"options": {"0": {"color": "red", "text": "DOWN"}, "1": {"color": "green", "text": "UP"}}, "type": "value"}]}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "id": 4,
+      "options": {"cellHeight": "sm", "showHeader": true},
+      "targets": [{"expr": "max by (job, instance) (up{job=~\"$application\"})", "format": "table", "instant": true, "refId": "A"}],
+      "title": "Component availability",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 41,
+  "tags": ["provisioned", "platform", "overview"],
+  "templating": {"list": [
+    {"current": {"text": "All", "value": "$__all"}, "hide": 0, "includeAll": true, "label": "Environment", "multi": true, "name": "environment", "options": [], "query": "development,staging,production", "type": "custom"},
+    {"allValue": ".*", "current": {"text": "backend", "value": "backend"}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "definition": "label_values(up, job)", "includeAll": true, "label": "Application / component", "multi": true, "name": "application", "query": {"query": "label_values(up, job)", "refId": "VariableQueryEditor-Application"}, "refresh": 1, "type": "query"}
+  ]},
+  "time": {"from": "now-6h", "to": "now"},
+  "timezone": "browser",
+  "title": "Platform Overview",
+  "uid": "platform-overview",
+  "version": 1
+}

@@ -6,6 +6,7 @@ import { AuditEnvelope } from '@/common/observability/audit/audit.types';
 import { RequestContextService } from '@/common/observability/request-context.service';
 import { SensitiveDataSanitizer } from '@/common/observability/sensitive-data-sanitizer';
 import { StructuredLoggerService } from '@/common/observability/structured-logger.service';
+import { MetricsService } from '@/common/observability/metrics.service';
 import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 
 export interface LoginSecurityEventInput {
@@ -34,6 +35,7 @@ export class LoginSecurityLogService {
     private readonly requestContext: RequestContextService,
     private readonly delivery: AuditDeliveryService,
     private readonly sanitizer: SensitiveDataSanitizer,
+    private readonly metrics: MetricsService,
     private readonly logger: StructuredLoggerService,
   ) {}
 
@@ -63,6 +65,7 @@ export class LoginSecurityLogService {
             message: event.message,
           }),
         });
+        this.metricSafely(event);
         return;
       } catch (error) {
         this.safeLog('租户登录安全日志直写失败，转入 durable fallback', error, event.eventId);
@@ -133,6 +136,7 @@ export class LoginSecurityLogService {
 
     try {
       await this.delivery.enqueue(envelope);
+      this.metricSafely(event);
     } catch (error) {
       this.safeLog('租户登录安全日志 durable fallback 失败（认证结果保持不变）', error, event.eventId);
     }
@@ -174,6 +178,18 @@ export class LoginSecurityLogService {
       this.logger.error({ message, error, eventId });
     } catch {
       // Logging failures must never alter authentication results.
+    }
+  }
+
+  private metricSafely(event: SafeLoginSecurityEvent): void {
+    try {
+      this.metrics.recordLoginSecurity({
+        type: event.type,
+        success: event.success,
+        reasonCode: event.reasonCode,
+      });
+    } catch (error) {
+      this.safeLog('租户登录安全指标记录失败', error, event.eventId);
     }
   }
 }

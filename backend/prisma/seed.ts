@@ -395,6 +395,23 @@ async function main() {
         platformCertPath: '',
       },
     },
+    {
+      key: 'observability.grafana-links',
+      category: 'observability',
+      name: 'Grafana 可观测性深链接',
+      description: '仅保存同源公共入口与预置 Dashboard UID，不包含凭据或行数据 URL',
+      value: {
+        baseUrl: '/grafana/',
+        dashboards: {
+          platformOverview: 'platform-overview',
+          apiPerformance: 'api-performance',
+          applicationErrors: 'application-errors',
+          auditReliability: 'audit-reliability',
+          jobsAlerts: 'jobs-alerts',
+          infrastructure: 'infrastructure',
+        },
+      },
+    },
   ];
 
   for (const setting of systemSettings) {
@@ -413,7 +430,7 @@ async function main() {
     });
   }
 
-  console.log('✅ 系统配置初始化完成: 小程序配置 + 微信支付配置');
+  console.log('✅ 系统配置初始化完成: 小程序配置 + 微信支付配置 + Grafana 深链接');
 
   console.log('✅ 默认租户已开通全部系统功能，管理员在租户上限内自动拥有权限');
   console.log('');

@@ -1,0 +1,57 @@
+{
+  "annotations": {"list": []},
+  "description": "Backend and frontend error volume with field-based request and trace correlation. Sensitive fields are sanitized before ingestion.",
+  "editable": false,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [{"title": "API performance", "type": "link", "url": "/grafana/d/api-performance"}],
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0}, "id": 1,
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "(sum(increase(application_errors_total{job=~\"$application\"}[5m])) or vector(0)) + (sum(increase(frontend_errors_total{job=~\"$application\"}[5m])) or vector(0))", "refId": "A"}],
+      "title": "Errors in last 5 minutes", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0}, "id": 2,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"expr": "sum by (error_class) (rate(application_errors_total{job=~\"$application\"}[5m]))", "legendFormat": "backend {{error_class}}", "refId": "A"},
+        {"expr": "sum by (kind) (rate(frontend_errors_total{job=~\"$application\"}[5m]))", "legendFormat": "frontend {{kind}}", "refId": "B"}
+      ],
+      "title": "Backend error classes", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8}, "id": 3,
+      "options": {"displayMode": "gradient", "orientation": "horizontal", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "topk(10, sum by (error_class) (increase(application_errors_total{job=~\"$application\"}[$__range])))", "legendFormat": "{{error_class}}", "refId": "A"}],
+      "title": "Error breakdown", "type": "bargauge"
+    },
+    {
+      "datasource": {"type": "loki", "uid": "loki"},
+      "description": "Select traceId to open Tempo or requestId to open a Loki field filter. Neither identifier is a stream label.",
+      "fieldConfig": {"defaults": {}, "overrides": [
+        {"matcher": {"id": "byName", "options": "data_traceId"}, "properties": [{"id": "links", "value": [{"targetBlank": true, "title": "Trace in Tempo", "url": "/grafana/explore?schemaVersion=1&panes=%7B%22trace%22:%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22queryType%22:%22traceql%22,%22query%22:%22%7Btrace:id%3D%5C%22${__value.raw}%5C%22%7D%22%7D%5D%7D%7D"}]}]},
+        {"matcher": {"id": "byName", "options": "data_requestId"}, "properties": [{"id": "links", "value": [{"targetBlank": true, "title": "Request logs in Loki", "url": "/grafana/explore?schemaVersion=1&panes=%7B%22logs%22:%7B%22datasource%22:%22loki%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22%7Bsource%3D%5C%22docker%5C%22%7D%20%7C%20json%20%7C%20data_requestId%3D%5C%22${__value.raw}%5C%22%22%7D%5D%7D%7D"}]}]}
+      ]},
+      "gridPos": {"h": 10, "w": 16, "x": 8, "y": 8}, "id": 4,
+      "options": {"cellHeight": "sm", "showHeader": true},
+      "targets": [{"expr": "{source=\"docker\"} | json | data_event=\"api_error\" | data_actorDomain=~\".+\"", "queryType": "range", "refId": "A"}],
+      "title": "Correlated sanitized errors", "transformations": [{"id": "extractFields", "options": {"source": "Line"}}], "type": "table"
+    }
+  ],
+  "refresh": "30s", "schemaVersion": 41,
+  "tags": ["provisioned", "errors", "correlation"],
+  "templating": {"list": [
+    {"current": {"text": "All", "value": "$__all"}, "includeAll": true, "label": "Environment", "multi": true, "name": "environment", "query": "development,staging,production", "type": "custom"},
+    {"allValue": ".*", "current": {"text": "backend", "value": "backend"}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "definition": "label_values(application_errors_total, job)", "includeAll": true, "label": "Application", "multi": true, "name": "application", "query": {"query": "label_values(application_errors_total, job)", "refId": "VariableQueryEditor-Application"}, "refresh": 1, "type": "query"}
+  ]},
+  "time": {"from": "now-6h", "to": "now"}, "timezone": "browser",
+  "title": "Application Errors", "uid": "application-errors", "version": 1
+}

@@ -26,19 +26,21 @@ describe('LoginSecurityLogService', () => {
         : jest.fn().mockResolvedValue({ acceptedBy: 'redis' }),
     };
     const sanitizer = new SensitiveDataSanitizer();
+    const metrics = { recordLoginSecurity: jest.fn() };
     const logger = { error: jest.fn() };
     const service = new LoginSecurityLogService(
       prisma as any,
       requestContext as any,
       delivery as any,
       sanitizer as any,
+      metrics as any,
       logger as any,
     );
-    return { service, prisma, delivery, logger };
+    return { service, prisma, delivery, metrics, logger };
   }
 
   it('writes a correlated successful tenant event without accepting credentials', async () => {
-    const { service, prisma, delivery } = createService({ tenantId: 7 });
+    const { service, prisma, delivery, metrics } = createService({ tenantId: 7 });
 
     await service.record({
       type: LoginLogType.LOGIN,
@@ -67,6 +69,11 @@ describe('LoginSecurityLogService', () => {
       }),
     });
     expect(delivery.enqueue).not.toHaveBeenCalled();
+    expect(metrics.recordLoginSecurity).toHaveBeenCalledWith({
+      type: LoginLogType.LOGIN,
+      success: true,
+      reasonCode: 'LOGIN_SUCCESS',
+    });
   });
 
   it('keeps failed known-tenant login actors anonymous', async () => {

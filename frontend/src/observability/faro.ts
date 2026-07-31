@@ -11,12 +11,20 @@ import {
   submitFrontendErrorSummary,
 } from './error-summary.ts'
 import { redactUrl, sanitizeErrorText, sanitizeFaroItem } from './privacy.ts'
+import {
+  readRootVisualState,
+  shouldReportWhiteScreen,
+  WHITE_SCREEN_DELAY_MS,
+  WHITE_SCREEN_MESSAGE,
+} from './white-screen.ts'
 
 type FaroInstance = ReturnType<typeof initializeFaro>
 
 let activeFaro: FaroInstance | undefined
 let errorReportingInstalled = false
 let routerReportingInstalled = false
+let whiteScreenReportingInstalled = false
+let whiteScreenReported = false
 
 function isPlatformRoute(pathname: string): boolean {
   return pathname === '/platform' || pathname.startsWith('/platform/')
@@ -103,6 +111,21 @@ function installGlobalErrorReporting(app: App): void {
   }, true)
 }
 
+function installWhiteScreenReporting(): void {
+  if (whiteScreenReportingInstalled) return
+  whiteScreenReportingInstalled = true
+  const inspect = () => {
+    window.setTimeout(() => {
+      if (whiteScreenReported) return
+      if (!shouldReportWhiteScreen(readRootVisualState(document.querySelector('#app')))) return
+      whiteScreenReported = true
+      void reportFrontendError(new Error(WHITE_SCREEN_MESSAGE))
+    }, WHITE_SCREEN_DELAY_MS)
+  }
+  if (document.readyState === 'complete') inspect()
+  else window.addEventListener('load', inspect, { once: true })
+}
+
 function installRouterReporting(router: Router): void {
   if (routerReportingInstalled) return
   routerReportingInstalled = true
@@ -142,7 +165,10 @@ export function initializeFrontendObservability(app: App, router: Router): FaroI
     allowedOrigins,
   })
   try {
-    if (plan.installErrorReporting) installGlobalErrorReporting(app)
+    if (plan.installErrorReporting) {
+      installGlobalErrorReporting(app)
+      installWhiteScreenReporting()
+    }
   } catch {
     // A broken telemetry hook must not prevent Vue from mounting.
   }

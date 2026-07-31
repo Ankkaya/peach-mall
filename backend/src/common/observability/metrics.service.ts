@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   Counter,
+  Gauge,
   Histogram,
   Registry,
 } from 'prom-client';
@@ -81,6 +82,56 @@ export interface RecordErrorInput {
   errorClass: string;
 }
 
+export type AuditDeliveryOutcome =
+  | 'redis_accepted'
+  | 'postgres_fallback'
+  | 'retry'
+  | 'dead_letter'
+  | 'delivered';
+
+export interface RecordAuditDeliveryInput {
+  outcome: AuditDeliveryOutcome;
+}
+
+export interface RecordLoginSecurityInput {
+  type: string;
+  success: boolean;
+  reasonCode?: string;
+}
+
+export interface RecordFrontendErrorInput {
+  kind: 'error' | 'white_screen';
+}
+
+const LOGIN_OUTCOMES = new Set(['success', 'failure', 'lock', 'unlock', 'risk_rejected']);
+const AUDIT_DELIVERY_OUTCOMES = new Set<AuditDeliveryOutcome>([
+  'redis_accepted',
+  'postgres_fallback',
+  'retry',
+  'dead_letter',
+  'delivered',
+]);
+const LOGIN_REASON_CODES = new Set([
+  'LOGIN_SUCCESS',
+  'LOGOUT_SUCCESS',
+  'REFRESH_SUCCESS',
+  'REGISTER_SUCCESS',
+  'INVALID_CREDENTIALS',
+  'INVALID_CREDENTIAL_PAYLOAD',
+  'INVALID_TENANT',
+  'ACCOUNT_DISABLED',
+  'ACCOUNT_DISABLED_OR_MISSING',
+  'ACCOUNT_LOCKED',
+  'LOCK_THRESHOLD_REACHED',
+  'LOCK_HISTORY_CLEARED',
+  'TENANT_UNAVAILABLE',
+  'INVALID_REFRESH_TOKEN',
+  'REGISTER_FAILED',
+  'TOKEN_INVALID',
+  'TOKEN_REVOKED',
+  'UNSPECIFIED',
+]);
+
 @Injectable()
 export class MetricsService {
   private readonly routeLabels = new BoundedLabelValues();
@@ -95,6 +146,10 @@ export class MetricsService {
   private readonly jobFailures: Counter<'job_name'>;
   private readonly alertEvents: Counter<'action'>;
   private readonly applicationErrors: Counter<'error_class'>;
+  private readonly auditDeliveryOutcomes: Counter<'outcome'>;
+  private readonly auditQueueLag: Gauge;
+  private readonly loginSecurityEvents: Counter<'outcome' | 'reason_code'>;
+  private readonly frontendErrors: Counter<'kind'>;
 
   constructor(
     @Inject(PROMETHEUS_REGISTRY)
@@ -136,6 +191,27 @@ export class MetricsService {
       'application_errors_total',
       'Application errors grouped into a bounded error class.',
       ['error_class'],
+    );
+    this.auditDeliveryOutcomes = this.counter(
+      'audit_delivery_outcomes_total',
+      'Audit delivery outcomes using a fixed low-cardinality outcome set.',
+      ['outcome'],
+    );
+    this.auditQueueLag = new Gauge({
+      name: 'audit_queue_lag_seconds',
+      help: 'Age in seconds of the audit event currently being delivered.',
+      registers: [register],
+    });
+    this.auditQueueLag.set(0);
+    this.loginSecurityEvents = this.counter(
+      'login_security_events_total',
+      'Login security outcomes using fixed outcome and reason code sets.',
+      ['outcome', 'reason_code'],
+    );
+    this.frontendErrors = this.counter(
+      'frontend_errors_total',
+      'Accepted frontend error summaries grouped by a fixed kind.',
+      ['kind'],
     );
   }
 
@@ -189,6 +265,37 @@ export class MetricsService {
     this.applicationErrors.inc({
       error_class: this.normalizeErrorClass(input.errorClass),
     });
+  }
+
+  recordAuditDelivery(input: RecordAuditDeliveryInput): void {
+    if (!AUDIT_DELIVERY_OUTCOMES.has(input.outcome)) {
+      throw new Error('Invalid audit delivery outcome');
+    }
+    this.auditDeliveryOutcomes.inc({ outcome: input.outcome });
+  }
+
+  setAuditQueueLag(seconds: number): void {
+    this.auditQueueLag.set(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
+  }
+
+  recordLoginSecurity(input: RecordLoginSecurityInput): void {
+    const type = String(input.type || '').toUpperCase();
+    const outcome = type === 'LOCK'
+      ? 'lock'
+      : type === 'UNLOCK'
+        ? 'unlock'
+        : type === 'RISK_REJECTED'
+          ? 'risk_rejected'
+          : input.success ? 'success' : 'failure';
+    const reason = String(input.reasonCode || 'UNSPECIFIED').toUpperCase();
+    this.loginSecurityEvents.inc({
+      outcome: LOGIN_OUTCOMES.has(outcome) ? outcome : 'failure',
+      reason_code: LOGIN_REASON_CODES.has(reason) ? reason : 'OTHER',
+    });
+  }
+
+  recordFrontendError(input: RecordFrontendErrorInput): void {
+    this.frontendErrors.inc({ kind: input.kind === 'white_screen' ? 'white_screen' : 'error' });
   }
 
   private counter<T extends string>(

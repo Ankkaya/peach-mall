@@ -46,17 +46,39 @@ describe('MetricsService', () => {
 
   it('records audit, job, alert, and bounded error counters', async () => {
     metrics.recordAudit({ module: 'users', action: 'RESET_PASSWORD', success: true });
+    metrics.recordAuditDelivery({ outcome: 'postgres_fallback' });
+    metrics.setAuditQueueLag(12.5);
+    metrics.recordLoginSecurity({ type: 'LOCK', success: false, reasonCode: 'ACCOUNT_LOCKED' });
+    metrics.recordFrontendError({ kind: 'white_screen' });
     metrics.recordJob({ jobName: 'log-retention', success: false });
     metrics.recordAlert({ action: 'FIRING' });
     metrics.recordError({ errorClass: 'PrismaClientKnownRequestError: private details' });
 
     const output = await register.metrics();
     expect(output).toContain('audit_events_total');
+    expect(output).toContain('audit_delivery_outcomes_total{outcome="postgres_fallback"} 1');
+    expect(output).toContain('audit_queue_lag_seconds 12.5');
+    expect(output).toContain('login_security_events_total{outcome="lock",reason_code="ACCOUNT_LOCKED"} 1');
+    expect(output).toContain('frontend_errors_total{kind="white_screen"} 1');
     expect(output).toContain('job_executions_total');
     expect(output).toContain('alert_events_total');
     expect(output).toContain('application_errors_total');
     expect(output).toContain('error_class="DATABASE"');
     expect(output).not.toContain('private details');
+  });
+
+  it('keeps audit delivery outcomes fixed and queue lag finite and non-negative', async () => {
+    metrics.recordAuditDelivery({ outcome: 'retry' });
+    metrics.recordAuditDelivery({ outcome: 'dead_letter' });
+    metrics.setAuditQueueLag(Number.NaN);
+    expect(() => metrics.recordAuditDelivery({ outcome: 'event-123' as any })).toThrow();
+
+    const output = await register.metrics();
+    expect(output).toContain('outcome="retry"');
+    expect(output).toContain('outcome="dead_letter"');
+    expect(output).toContain('audit_queue_lag_seconds 0');
+    expect(output).not.toContain('eventId');
+    expect(output).not.toContain('tenant');
   });
 
   it('bounds dynamic label cardinality instead of accepting unlimited values', async () => {

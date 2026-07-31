@@ -1,3 +1,334 @@
-# Task 14 adds the reviewed Grafana-managed alert groups.
 apiVersion: 1
-groups: []
+
+groups:
+  - orgId: 1
+    name: application-slo
+    folder: Platform Observability
+    interval: 1m
+    rules:
+      - uid: api-5xx-rate
+        title: API 5xx ratio above 5 percent
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(rate(http_server_duration_ms_count{status_class="5xx"}[5m])) / clamp_min(sum(rate(http_server_duration_ms_count[5m])), 0.001)', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(http_server_duration_ms_count[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: B }
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 0.05 && $B >= 20', refId: C, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: API 5xx ratio is above 5 percent with at least 20 requests in 5 minutes.
+          dashboard_uid: api-performance
+        labels: { severity: critical, actor_domain: SYSTEM, team: observability }
+
+      - uid: api-p95-latency
+        title: API P95 latency above 2 seconds
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'histogram_quantile(0.95, sum by (le) (rate(http_server_duration_ms_bucket[5m])))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 2000', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: API P95 latency has remained above 2 seconds for 10 minutes.
+          dashboard_uid: api-performance
+        labels: { severity: warning, actor_domain: SYSTEM, team: observability }
+
+  - orgId: 1
+    name: frontend-and-auth-security
+    folder: Platform Observability
+    interval: 1m
+    rules:
+      - uid: frontend-error-spike
+        title: Frontend error spike
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(frontend_errors_total{kind="error"}[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 20', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: More than 20 sanitized frontend exceptions were received in 5 minutes.
+          dashboard_uid: application-errors
+        labels: { severity: warning, actor_domain: SYSTEM, team: frontend }
+
+      - uid: frontend-white-screen
+        title: Frontend white-screen spike
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(frontend_errors_total{kind="white_screen"}[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 5', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: More than 5 frontend white-screen signals were received in 5 minutes.
+          dashboard_uid: application-errors
+        labels: { severity: critical, actor_domain: SYSTEM, team: frontend }
+
+      - uid: login-failure-spike
+        title: Login failure spike
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(login_security_events_total{outcome=~"failure|risk_rejected"}[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 20', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: More than 20 failed tenant or platform logins occurred in 5 minutes.
+          dashboard_uid: platform-overview
+        labels: { severity: warning, actor_domain: SYSTEM, team: security }
+
+      - uid: login-lock-spike
+        title: Login lock spike
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(login_security_events_total{outcome="lock"}[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 5', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: More than 5 account-lock signals occurred in 5 minutes.
+          dashboard_uid: platform-overview
+        labels: { severity: critical, actor_domain: SYSTEM, team: security }
+
+  - orgId: 1
+    name: audit-and-jobs
+    folder: Platform Observability
+    interval: 1m
+    rules:
+      - uid: audit-dead-letter
+        title: Audit dead letter exists
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum(increase(audit_delivery_outcomes_total{outcome="dead_letter"}[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 0', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: At least one audit event exhausted all delivery retries.
+          dashboard_uid: audit-reliability
+        labels: { severity: critical, actor_domain: SYSTEM, team: audit }
+
+      - uid: audit-queue-lag
+        title: Audit queue lag sustained
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'max(audit_queue_lag_seconds)', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 30', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: Audit queue lag has remained above 30 seconds for 10 minutes.
+          dashboard_uid: audit-reliability
+        labels: { severity: warning, actor_domain: SYSTEM, team: audit }
+
+      - uid: job-final-failure
+        title: Managed job final failure
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'sum by (job_name) (increase(job_failures_total[5m]))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 0', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: A managed job reached a final failed state.
+          dashboard_uid: jobs-alerts
+        labels: { severity: critical, actor_domain: SYSTEM, team: operations }
+
+  - orgId: 1
+    name: infrastructure-health
+    folder: Platform Observability
+    interval: 1m
+    rules:
+      - uid: component-down
+        title: Dependency or component down
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: 'min by (job) (up{job=~"backend|alloy|postgres|redis|minio|node|cadvisor"})', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A == 0', refId: B, type: math }
+        noDataState: Alerting
+        execErrState: Error
+        for: 3m
+        annotations:
+          summary: A required application, dependency, or exporter target is down.
+          dashboard_uid: infrastructure
+        labels: { severity: critical, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-cpu-warning
+        title: Node CPU warning
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 80', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations: { summary: Node CPU utilization is above 80 percent., dashboard_uid: infrastructure }
+        labels: { severity: warning, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-cpu-critical
+        title: Node CPU critical
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 90', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations: { summary: Node CPU utilization is above 90 percent., dashboard_uid: infrastructure }
+        labels: { severity: critical, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-memory-warning
+        title: Node memory warning
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 80', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations: { summary: Node memory utilization is above 80 percent., dashboard_uid: infrastructure }
+        labels: { severity: warning, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-memory-critical
+        title: Node memory critical
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 90', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations: { summary: Node memory utilization is above 90 percent., dashboard_uid: infrastructure }
+        labels: { severity: critical, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-disk-warning
+        title: Node disk warning
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 80', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations: { summary: Node filesystem utilization is above 80 percent., dashboard_uid: infrastructure }
+        labels: { severity: warning, actor_domain: SYSTEM, team: infrastructure }
+
+      - uid: node-disk-critical
+        title: Node disk critical
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { datasource: { type: prometheus, uid: prometheus }, editorMode: code, expr: '100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})', instant: true, intervalMs: 1000, maxDataPoints: 43200, refId: A }
+          - refId: B
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model: { datasource: { type: __expr__, uid: __expr__ }, expression: '$A > 90', refId: B, type: math }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations: { summary: Node filesystem utilization is above 90 percent., dashboard_uid: infrastructure }
+        labels: { severity: critical, actor_domain: SYSTEM, team: infrastructure }

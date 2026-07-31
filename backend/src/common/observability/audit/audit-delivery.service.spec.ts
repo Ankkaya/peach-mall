@@ -39,7 +39,7 @@ describe('AuditDeliveryService', () => {
     const apiKeyCanary = ['canary', 'key'].join('-');
     const queue = { add: jest.fn().mockResolvedValue({ id: 'event-1' }), close: jest.fn() };
     const worker = { persist: jest.fn() };
-    const metrics = { recordAudit: jest.fn() };
+    const metrics = { recordAudit: jest.fn(), recordAuditDelivery: jest.fn() };
     const service = new AuditDeliveryService(
       queue as any,
       worker as any,
@@ -69,21 +69,24 @@ describe('AuditDeliveryService', () => {
       action: 'UPDATE_USER',
       success: true,
     });
+    expect(metrics.recordAuditDelivery).toHaveBeenCalledWith({ outcome: 'redis_accepted' });
   });
 
   it('falls back to PostgreSQL when Redis is unavailable', async () => {
     const queue = { add: jest.fn().mockRejectedValue(new Error('redis down')) };
     const worker = { persist: jest.fn().mockResolvedValue(undefined) };
+    const metrics = { recordAudit: jest.fn(), recordAuditDelivery: jest.fn() };
     const service = new AuditDeliveryService(
       queue as any,
       worker as any,
       new SensitiveDataSanitizer(),
-      { recordAudit: jest.fn() } as any,
+      metrics as any,
       { error: jest.fn() } as any,
     );
 
     await expect(service.enqueue(event())).resolves.toEqual({ acceptedBy: 'postgresql' });
     expect(worker.persist).toHaveBeenCalledWith(expect.objectContaining({ eventId: 'event-1' }));
+    expect(metrics.recordAuditDelivery).toHaveBeenCalledWith({ outcome: 'postgres_fallback' });
   });
 
   it('rejects acceptance only when Redis and PostgreSQL are both unavailable', async () => {
@@ -119,7 +122,10 @@ describe('AuditDeliveryService', () => {
       { add: jest.fn().mockResolvedValue({}) } as any,
       { persist: jest.fn() } as any,
       new SensitiveDataSanitizer(),
-      { recordAudit: jest.fn(() => { throw new Error('metrics down'); }) } as unknown as MetricsService,
+      {
+        recordAudit: jest.fn(() => { throw new Error('metrics down'); }),
+        recordAuditDelivery: jest.fn(() => { throw new Error('metrics down'); }),
+      } as unknown as MetricsService,
       { error: jest.fn(() => { throw new Error('logger down'); }) } as any,
     );
 
@@ -139,6 +145,10 @@ describe('AuditWorker', () => {
       platformOperationLog: { create: jest.fn().mockResolvedValue({}) },
       logDeadLetter: { create: jest.fn().mockResolvedValue({}) },
     };
+    const metrics = {
+      recordAuditDelivery: jest.fn(),
+      setAuditQueueLag: jest.fn(),
+    };
     return {
       worker: new AuditWorker(
         {} as any,
@@ -146,11 +156,13 @@ describe('AuditWorker', () => {
         tenantPrisma as any,
         platformPrisma as any,
         new SensitiveDataSanitizer(),
+        metrics as any,
         { error: jest.fn() } as any,
       ),
       tenantContext,
       tenantPrisma,
       platformPrisma,
+      metrics,
     };
   }
 
@@ -169,7 +181,7 @@ describe('AuditWorker', () => {
   });
 
   it('creates an idempotent dead letter after retry exhaustion', async () => {
-    const { worker, tenantPrisma } = createWorker();
+    const { worker, tenantPrisma, metrics } = createWorker();
     await worker.recordDeadLetter(event(), 8, new Error('postgres down'));
 
     expect(tenantPrisma.logDeadLetter.create).toHaveBeenCalledWith({
@@ -181,5 +193,16 @@ describe('AuditWorker', () => {
         status: 'DEAD',
       }),
     });
+    expect(metrics.recordAuditDelivery).toHaveBeenCalledWith({ outcome: 'dead_letter' });
+  });
+
+  it('does not increment the dead-letter outcome for an idempotent duplicate', async () => {
+    const duplicate = jest.fn().mockRejectedValue({ code: 'P2002' });
+    const { worker, metrics } = createWorker();
+    (worker as any).tenantPrisma.logDeadLetter.create = duplicate;
+
+    await expect(worker.recordDeadLetter(event(), 8, new Error('postgres down')))
+      .resolves.toBeUndefined();
+    expect(metrics.recordAuditDelivery).not.toHaveBeenCalledWith({ outcome: 'dead_letter' });
   });
 });

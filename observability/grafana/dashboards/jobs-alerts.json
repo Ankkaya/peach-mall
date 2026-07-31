@@ -1,0 +1,55 @@
+{
+  "annotations": {"list": []},
+  "description": "Managed job execution and Grafana alert lifecycle health.",
+  "editable": false,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [{"title": "Audit reliability", "type": "link", "url": "/grafana/d/audit-reliability"}],
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0}, "id": 1,
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "sum(increase(job_failures_total{job=~\"$application\"}[1h]))", "refId": "A"}],
+      "title": "Final failures in last hour", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0}, "id": 2,
+      "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"expr": "sum(rate(job_executions_total{job=~\"$application\"}[5m]))", "legendFormat": "executions", "refId": "A"},
+        {"expr": "sum(rate(job_failures_total{job=~\"$application\"}[5m]))", "legendFormat": "final failures", "refId": "B"},
+        {"expr": "sum(rate(alert_events_total{job=~\"$application\"}[5m]))", "legendFormat": "alert lifecycle", "refId": "C"}
+      ],
+      "title": "Jobs and alerts over time", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 10, "x": 0, "y": 8}, "id": 3,
+      "options": {"displayMode": "gradient", "orientation": "horizontal", "reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+      "targets": [{"expr": "topk(10, sum by (job_name) (increase(job_failures_total{job=~\"$application\"}[$__range])))", "legendFormat": "{{job_name}}", "refId": "A"}],
+      "title": "Failed job breakdown", "type": "bargauge"
+    },
+    {
+      "datasource": {"type": "loki", "uid": "loki"},
+      "description": "Sanitized job and alert events for request/trace correlation.",
+      "fieldConfig": {"defaults": {}, "overrides": []},
+      "gridPos": {"h": 10, "w": 14, "x": 10, "y": 8}, "id": 4,
+      "options": {"cellHeight": "sm", "showHeader": true},
+      "targets": [{"expr": "{source=\"docker\"} | json | line_format \"{{.msg}} {{.data_message}}\" |~ \"(?i)(任务|job|alert|告警)\"", "queryType": "range", "refId": "A"}],
+      "title": "Job / alert correlation events", "type": "table"
+    }
+  ],
+  "refresh": "30s", "schemaVersion": 41,
+  "tags": ["provisioned", "jobs", "alerts"],
+  "templating": {"list": [
+    {"current": {"text": "All", "value": "$__all"}, "includeAll": true, "label": "Environment", "multi": true, "name": "environment", "query": "development,staging,production", "type": "custom"},
+    {"allValue": ".*", "current": {"text": "backend", "value": "backend"}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "definition": "label_values(job_executions_total, job)", "includeAll": true, "label": "Application", "multi": true, "name": "application", "query": {"query": "label_values(job_executions_total, job)", "refId": "VariableQueryEditor-Application"}, "refresh": 1, "type": "query"}
+  ]},
+  "time": {"from": "now-24h", "to": "now"}, "timezone": "browser",
+  "title": "Jobs and Alerts", "uid": "jobs-alerts", "version": 1
+}

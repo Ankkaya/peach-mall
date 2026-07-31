@@ -4,6 +4,7 @@ import { DeliveryStatus } from '@prisma/client';
 import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
 import { SensitiveDataSanitizer } from '../sensitive-data-sanitizer';
 import { StructuredLoggerService } from '../structured-logger.service';
+import { MetricsService } from '../metrics.service';
 import { AuditDeliveryService } from './audit-delivery.service';
 import { AuditWorker } from './audit.worker';
 import { AuditEnvelope } from './audit.types';
@@ -20,6 +21,7 @@ export class AuditOutboxDispatcher {
     private readonly delivery: AuditDeliveryService,
     private readonly worker: AuditWorker,
     private readonly sanitizer: SensitiveDataSanitizer,
+    private readonly metrics: MetricsService,
     private readonly logger: StructuredLoggerService,
   ) {}
 
@@ -125,8 +127,9 @@ export class AuditOutboxDispatcher {
             nextRetryAt: new Date(Date.now() + this.retryDelay(attempts)),
             claimedAt: null,
             lastError: this.errorText(error),
-          },
+        },
     });
+    if (!exhausted) this.safeRetryMetric();
   }
 
   private retryDelay(attempts: number): number {
@@ -143,6 +146,14 @@ export class AuditOutboxDispatcher {
       this.logger.error({ message, error });
     } catch {
       // 调度错误日志失败不能打断下一轮调度。
+    }
+  }
+
+  private safeRetryMetric(): void {
+    try {
+      this.metrics.recordAuditDelivery({ outcome: 'retry' });
+    } catch (error) {
+      this.safeLog('审计 outbox 重试指标记录失败', error);
     }
   }
 }

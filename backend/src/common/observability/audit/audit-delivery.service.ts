@@ -42,12 +42,14 @@ export class AuditDeliveryService implements OnModuleDestroy {
         jobId: payload.eventId,
       });
       this.safeMetric(payload);
+      this.safeDeliveryMetric('redis_accepted', payload.eventId);
       return { acceptedBy: 'redis' };
     } catch (redisError) {
       this.safeLog('审计 Redis 入队失败，尝试 PostgreSQL fallback', redisError, payload.eventId);
       try {
         await this.worker.persist(payload);
         this.safeMetric(payload);
+        this.safeDeliveryMetric('postgres_fallback', payload.eventId);
         return { acceptedBy: 'postgresql' };
       } catch (postgresError) {
         this.safeLog('审计 Redis 与 PostgreSQL fallback 均失败', postgresError, payload.eventId);
@@ -176,6 +178,17 @@ export class AuditDeliveryService implements OnModuleDestroy {
       });
     } catch (error) {
       this.safeLog('审计指标记录失败', error, event.eventId);
+    }
+  }
+
+  private safeDeliveryMetric(
+    outcome: Parameters<MetricsService['recordAuditDelivery']>[0]['outcome'],
+    eventId: string,
+  ): void {
+    try {
+      this.metrics.recordAuditDelivery({ outcome });
+    } catch (error) {
+      this.safeLog('审计投递指标记录失败', error, eventId);
     }
   }
 

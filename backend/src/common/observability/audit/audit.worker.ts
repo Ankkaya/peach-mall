@@ -7,6 +7,7 @@ import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.servi
 import { boundedJson } from '../bounded-json';
 import { SensitiveDataSanitizer } from '../sensitive-data-sanitizer';
 import { StructuredLoggerService } from '../structured-logger.service';
+import { MetricsService } from '../metrics.service';
 import {
   AUDIT_BULLMQ_CONNECTION,
   AUDIT_QUEUE_NAME,
@@ -18,6 +19,8 @@ import {
 @Injectable()
 export class AuditWorker implements OnModuleInit, OnModuleDestroy {
   private worker?: BullWorker<AuditEnvelope>;
+  private activeDeliveries = 0;
+  private queueDrained = false;
 
   constructor(
     @Inject(AUDIT_BULLMQ_CONNECTION)
@@ -26,22 +29,44 @@ export class AuditWorker implements OnModuleInit, OnModuleDestroy {
     private readonly tenantPrisma: TenantPrismaService,
     private readonly platformPrisma: PlatformPrismaService,
     private readonly sanitizer: SensitiveDataSanitizer,
+    private readonly metrics: MetricsService,
     private readonly logger: StructuredLoggerService,
   ) {}
 
   onModuleInit(): void {
     this.worker = new BullWorker<AuditEnvelope>(
       AUDIT_QUEUE_NAME,
-      async (job) => this.persist(job.data),
+      async (job) => {
+        this.queueDrained = false;
+        this.activeDeliveries += 1;
+        this.safeQueueLag(job.data);
+        try {
+          await this.persist(job.data);
+          this.safeDeliveryMetric('delivered');
+        } finally {
+          this.activeDeliveries = Math.max(0, this.activeDeliveries - 1);
+          if (this.queueDrained && this.activeDeliveries === 0) this.safeSetQueueLag(0);
+        }
+      },
       { connection: this.connection, prefix: AUDIT_QUEUE_PREFIX, concurrency: 5 },
     );
     this.worker.on('failed', (job, error) => {
-      if (!job || !this.isExhausted(job)) {
+      if (!job) {
+        return;
+      }
+      if (!this.isExhausted(job)) {
+        this.safeDeliveryMetric('retry');
         return;
       }
       void this.recordDeadLetter(job.data, job.attemptsMade, error).catch((deadLetterError) => {
         this.safeLog('审计死信写入失败', deadLetterError, job.data.eventId);
       });
+    });
+    this.worker.on('drained', () => {
+      // BullMQ may emit drained while concurrent jobs are still active. Keep
+      // their observed age until all active deliveries finish.
+      this.queueDrained = true;
+      if (this.activeDeliveries === 0) this.safeSetQueueLag(0);
     });
     this.worker.on('error', (error) => this.safeLog('审计队列 worker 错误', error));
   }
@@ -89,6 +114,7 @@ export class AuditWorker implements OnModuleInit, OnModuleDestroy {
       lastError: this.errorText(error),
     };
 
+    let created = false;
     try {
       if (event.actorDomain === 'TENANT') {
         const tenantId = this.requireTenantId(event);
@@ -97,14 +123,17 @@ export class AuditWorker implements OnModuleInit, OnModuleDestroy {
             data: this.tenantPrisma.withTenantData(data),
           });
         });
-        return;
+        created = true;
+      } else {
+        await this.platformPrisma.logDeadLetter.create({ data });
+        created = true;
       }
-      await this.platformPrisma.logDeadLetter.create({ data });
     } catch (deadLetterError) {
       if (!this.isUniqueConflict(deadLetterError)) {
         throw deadLetterError;
       }
     }
+    if (created) this.safeDeliveryMetric('dead_letter');
   }
 
   private tenantLogData(
@@ -211,6 +240,29 @@ export class AuditWorker implements OnModuleInit, OnModuleDestroy {
       this.logger.error({ message, error, eventId });
     } catch {
       // 可观测性失败不能导致 worker 崩溃。
+    }
+  }
+
+  private safeQueueLag(event: AuditEnvelope): void {
+    const occurredAt = Date.parse(event.occurredAt);
+    this.safeSetQueueLag(Number.isFinite(occurredAt) ? (Date.now() - occurredAt) / 1_000 : 0);
+  }
+
+  private safeSetQueueLag(seconds: number): void {
+    try {
+      this.metrics.setAuditQueueLag(seconds);
+    } catch (error) {
+      this.safeLog('审计队列延迟指标记录失败', error);
+    }
+  }
+
+  private safeDeliveryMetric(
+    outcome: Parameters<MetricsService['recordAuditDelivery']>[0]['outcome'],
+  ): void {
+    try {
+      this.metrics.recordAuditDelivery({ outcome });
+    } catch (error) {
+      this.safeLog('审计投递结果指标记录失败', error);
     }
   }
 }

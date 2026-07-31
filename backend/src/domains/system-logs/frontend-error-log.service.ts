@@ -11,6 +11,7 @@ import type { ActorDomain } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { RequestContextService } from '@/common/observability/request-context.service';
 import { SensitiveDataSanitizer } from '@/common/observability/sensitive-data-sanitizer';
+import { MetricsService } from '@/common/observability/metrics.service';
 import { TenantContextService } from '@/common/tenant/tenant-context.service';
 import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { PlatformPrismaService } from '@/infrastructure/prisma/platform-prisma.service';
@@ -52,6 +53,7 @@ export class FrontendErrorLogService {
     private readonly tenantContext: TenantContextService,
     private readonly requestContext: RequestContextService,
     private readonly sanitizer: SensitiveDataSanitizer,
+    private readonly metrics: MetricsService,
   ) {}
 
   async ingest(input: FrontendErrorIngestInput): Promise<unknown> {
@@ -108,21 +110,31 @@ export class FrontendErrorLogService {
       originalBytes: common.originalBytes,
     };
 
+    let result: unknown;
     if (actorDomain === 'TENANT') {
       const scopedTenantId = requireTenantId(tenantId);
-      return this.tenantContext.run({ tenantId: scopedTenantId }, () =>
+      result = await this.tenantContext.run({ tenantId: scopedTenantId }, () =>
         this.tenantPrisma.frontendErrorLog.upsert({
           where: { aggregationKey },
           update,
           create: { ...common, tenantId: scopedTenantId },
         }),
       );
+    } else {
+      result = await this.platformPrisma.frontendErrorLog.upsert({
+        where: { aggregationKey },
+        update,
+        create: { ...common, tenantId: null },
+      });
     }
-    return this.platformPrisma.frontendErrorLog.upsert({
-      where: { aggregationKey },
-      update,
-      create: { ...common, tenantId: null },
-    });
+    try {
+      this.metrics.recordFrontendError({
+        kind: common.message.startsWith('WhiteScreenError:') ? 'white_screen' : 'error',
+      });
+    } catch {
+      // Metrics failures must not reject an already accepted frontend error.
+    }
+    return result;
   }
 
   aggregationKey(

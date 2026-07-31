@@ -80,14 +80,16 @@ describe('AuditOutboxDispatcher', () => {
     };
     const delivery = { enqueue: jest.fn().mockResolvedValue({ acceptedBy: 'redis' }) };
     const worker = { recordDeadLetter: jest.fn().mockResolvedValue(undefined) };
+    const metrics = { recordAuditDelivery: jest.fn() };
     const dispatcher = new AuditOutboxDispatcher(
       { auditOutbox } as any,
       delivery as any,
       worker as any,
       { sanitize: jest.fn((value) => value) } as any,
+      metrics as any,
       { error: jest.fn() } as any,
     );
-    return { dispatcher, auditOutbox, delivery, worker };
+    return { dispatcher, auditOutbox, delivery, worker, metrics };
   }
 
   it('claims a row conditionally before enqueueing and marks it delivered', async () => {
@@ -149,6 +151,17 @@ describe('AuditOutboxDispatcher', () => {
       8,
       expect.any(Error),
     );
+  });
+
+  it('records a fixed retry outcome only after scheduling a non-exhausted retry', async () => {
+    const { dispatcher, auditOutbox, delivery, metrics } = setup({ attempts: 2 });
+    delivery.enqueue.mockRejectedValue(new Error('stores down'));
+
+    await expect(dispatcher.dispatchBatch()).resolves.toBe(0);
+    expect(auditOutbox.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'PENDING' }),
+    }));
+    expect(metrics.recordAuditDelivery).toHaveBeenCalledWith({ outcome: 'retry' });
   });
 
   it('does not mark an exhausted outbox row DEAD until dead-letter persistence succeeds', async () => {
