@@ -123,6 +123,24 @@ describe('UsersService.update avatarUrl', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
+  it('allows authentication to classify a disabled account without crossing tenant scope', async () => {
+    const { service, prisma } = createService();
+    prisma.user.findFirst.mockResolvedValueOnce({
+      id: 7,
+      username: 'disabled',
+      password: 'hash',
+      isEnabled: false,
+    });
+
+    await expect(service.findForAuthentication('disabled')).resolves.toMatchObject({
+      id: 7,
+      isEnabled: false,
+    });
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: { username: 'disabled', deletedAt: null, tenantId: 1 },
+    });
+  });
+
   it('persists avatarUrl when updating a user profile', async () => {
     const { service, tx } = createService();
     tx.user.findFirst.mockResolvedValueOnce({

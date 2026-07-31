@@ -8,11 +8,13 @@ import { UsersModule } from '../users/users.module';
 import { CryptoKeysModule } from './services/crypto-keys.module';
 import { LoginThrottleService } from './services/login-throttle.service';
 import { SaasModule } from '@/domains/saas/saas.module';
+import { SystemLogsModule } from '@/domains/system-logs/system-logs.module';
 
 @Module({
   imports: [
     UsersModule,
     SaasModule,
+    SystemLogsModule,
     CryptoKeysModule,
     PassportModule,
     JwtModule.register({

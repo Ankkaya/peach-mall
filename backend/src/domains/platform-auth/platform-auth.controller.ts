@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Ip, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PlatformAuthService } from './platform-auth.service';
 import { PlatformLoginDto } from './dto/platform-login.dto';
@@ -21,8 +21,12 @@ export class PlatformAuthController {
 
   @Post('login')
   @ApiOperation({ summary: '平台运营员登录' })
-  login(@Body() dto: PlatformLoginDto) {
-    return this.platformAuthService.login(dto);
+  login(
+    @Body() dto: PlatformLoginDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.platformAuthService.login(dto, ip, userAgent);
   }
 
   @Get('me')
@@ -37,7 +41,11 @@ export class PlatformAuthController {
   @UseGuards(PlatformJwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: '平台运营员退出登录' })
-  logout(@Request() req) {
-    return this.platformAuthService.logout(req.user.userId);
+  logout(
+    @Request() req,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.platformAuthService.logout(req.user.userId, ip, userAgent, req.user.username);
   }
 }

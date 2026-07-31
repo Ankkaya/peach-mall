@@ -16,6 +16,8 @@ export class LoginThrottleService {
   private readonly lockSec = 15 * 60;
   /** 触发锁定的失败阈值 */
   private readonly maxFails = 5;
+  /** 保留锁定历史，便于在锁过期后的首次成功认证记录 UNLOCK。 */
+  private readonly lockHistorySec = 24 * 60 * 60;
   private readonly logger = new Logger(LoginThrottleService.name);
 
   constructor(
@@ -45,7 +47,7 @@ export class LoginThrottleService {
 
   /** 登录失败时调用：累计 + 必要时上锁；Redis 不可用时静默降级 */
   async recordFailure(username: string, ip: string): Promise<number> {
-    const { failKeys, lockKeys } = this.buildKeys(username, ip);
+    const { failKeys, lockKeys, lockHistoryKeys } = this.buildKeys(username, ip);
     const redis = this.tenantRedis();
     let maxCount = 0;
     try {
@@ -54,6 +56,7 @@ export class LoginThrottleService {
         maxCount = Math.max(maxCount, count);
         if (count >= this.maxFails) {
           await redis.set(lockKeys[i], '1', this.lockSec);
+          await redis.set(lockHistoryKeys[i], '1', this.lockHistorySec);
           await redis.del(failKeys[i]);
         }
       }
@@ -64,16 +67,22 @@ export class LoginThrottleService {
   }
 
   /** 登录成功调用：清零计数与锁；Redis 不可用时静默降级 */
-  async reset(username: string, ip: string): Promise<void> {
-    const { failKeys, lockKeys } = this.buildKeys(username, ip);
+  async reset(username: string, ip: string): Promise<boolean> {
+    const { failKeys, lockKeys, lockHistoryKeys } = this.buildKeys(username, ip);
     const redis = this.tenantRedis();
     try {
-      await Promise.all(
-        [...failKeys, ...lockKeys].map((k) => redis.del(k)),
-      );
+      const lockHistory = await Promise.all(lockHistoryKeys.map((key) => redis.get(key)));
+      await Promise.all(lockHistoryKeys.map((key) => redis.del(key)));
+      await Promise.all([...failKeys, ...lockKeys].map((key) => redis.del(key)));
+      return lockHistory.some((value) => value !== null);
     } catch (err) {
       this.warnDegrade('reset', err);
+      return false;
     }
+  }
+
+  didTriggerLock(failCount: number): boolean {
+    return failCount === this.maxFails;
   }
 
   private warnDegrade(scope: string, err: unknown) {
@@ -87,6 +96,7 @@ export class LoginThrottleService {
     return {
       failKeys: [`login:fail:ip:${ip}`, `login:fail:user:${u}`],
       lockKeys: [`login:lock:ip:${ip}`, `login:lock:user:${u}`],
+      lockHistoryKeys: [`login:lock-history:ip:${ip}`, `login:lock-history:user:${u}`],
     };
   }
 

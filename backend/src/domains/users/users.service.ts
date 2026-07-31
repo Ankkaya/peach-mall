@@ -71,6 +71,14 @@ export class UsersService {
     });
   }
 
+  /** Authentication-only lookup keeps disabled accounts distinguishable for
+   * internal security reasons while callers still return a generic error. */
+  async findForAuthentication(username: string) {
+    return this.prisma.user.findFirst({
+      where: this.prisma.withTenantWhere({ username, deletedAt: null }),
+    });
+  }
+
   async findByEmail(email: string) {
     return this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({

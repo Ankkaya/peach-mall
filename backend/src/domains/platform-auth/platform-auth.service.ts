@@ -5,6 +5,11 @@ import { RedisService } from '@/infrastructure/redis/redis.service';
 import { CryptoKeysService } from '../auth/services/crypto-keys.service';
 import { PlatformLoginDto } from './dto/platform-login.dto';
 import * as bcrypt from 'bcrypt';
+import { LoginLogType } from '@prisma/client';
+import {
+  PlatformLoginLogService,
+  PlatformLoginSecurityEventInput,
+} from '@/domains/platform-logs/platform-login-log.service';
 
 type PlatformTokenPayload = {
   sub: number;
@@ -32,10 +37,25 @@ export class PlatformAuthService {
     private readonly jwtService: JwtService,
     private readonly redis: RedisService,
     private readonly cryptoKeys: CryptoKeysService,
+    private readonly securityLogs: PlatformLoginLogService,
   ) {}
 
-  async login(dto: PlatformLoginDto) {
-    const plainPassword = this.cryptoKeys.decryptLoginPayload(dto.password);
+  async login(dto: PlatformLoginDto, ip = 'unknown', userAgent?: string) {
+    let plainPassword: string;
+    try {
+      plainPassword = this.cryptoKeys.decryptLoginPayload(dto.password);
+    } catch {
+      await this.recordSecurityEvent({
+        type: LoginLogType.LOGIN,
+        username: dto.username,
+        success: false,
+        reasonCode: 'INVALID_CREDENTIAL_PAYLOAD',
+        message: '用户名或密码错误',
+        ip,
+        userAgent,
+      });
+      throw new UnauthorizedException('用户名或密码错误');
+    }
 
     const user = await this.prisma.platformUser.findFirst({
       where: {
@@ -44,13 +64,31 @@ export class PlatformAuthService {
       },
     }) as PlatformUserEntity | null;
 
-    const passwordValid = !!user && user.isEnabled && await bcrypt.compare(plainPassword, user.password);
-    if (!user || !passwordValid) {
+    const passwordValid = !!user && await bcrypt.compare(plainPassword, user.password);
+    if (!user || !user.isEnabled || !passwordValid) {
+      await this.recordSecurityEvent({
+        type: LoginLogType.LOGIN,
+        username: dto.username,
+        success: false,
+        reasonCode: user && !user.isEnabled ? 'ACCOUNT_DISABLED' : 'INVALID_CREDENTIALS',
+        message: '用户名或密码错误',
+        ip,
+        userAgent,
+      });
       throw new UnauthorizedException('用户名或密码错误');
     }
 
     const token = this.generateToken(user.id);
     await this.redis.setPlatformToken(user.id, token, this.getTokenTtlSeconds(token), 'access');
+    await this.recordSecurityEvent({
+      type: LoginLogType.LOGIN,
+      platformUserId: user.id,
+      username: user.username,
+      success: true,
+      reasonCode: 'LOGIN_SUCCESS',
+      ip,
+      userAgent,
+    });
 
     return {
       user: this.toSafeUser(user),
@@ -58,8 +96,17 @@ export class PlatformAuthService {
     };
   }
 
-  async logout(userId: number) {
+  async logout(userId: number, ip = 'unknown', userAgent?: string, username?: string) {
     await this.redis.deletePlatformUserTokens(userId);
+    await this.recordSecurityEvent({
+      type: LoginLogType.LOGOUT,
+      platformUserId: userId,
+      username,
+      success: true,
+      reasonCode: 'LOGOUT_SUCCESS',
+      ip,
+      userAgent,
+    });
     return { success: true };
   }
 
@@ -98,5 +145,13 @@ export class PlatformAuthService {
       throw new InternalServerErrorException('令牌缺少过期时间');
     }
     return Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
+  }
+
+  private async recordSecurityEvent(event: PlatformLoginSecurityEventInput): Promise<void> {
+    try {
+      await this.securityLogs.record(event);
+    } catch {
+      // Defensive boundary: observability must never alter authentication results.
+    }
   }
 }

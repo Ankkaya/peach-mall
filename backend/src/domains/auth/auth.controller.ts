@@ -23,8 +23,12 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({ summary: 'Register a new user' })
-  register(@Body() createUserDto: CreateUserDto) {
-    return this.authService.register(createUserDto);
+  register(
+    @Body() createUserDto: CreateUserDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.register(createUserDto, ip, userAgent);
   }
 
   @Post('login')
@@ -51,8 +55,12 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout and revoke cached tokens' })
-  logout(@Request() req) {
-    return this.authService.logout(req.user.userId);
+  logout(
+    @Request() req,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.logout(req.user.userId, ip, userAgent, req.user.username);
   }
 
   @Get('me')

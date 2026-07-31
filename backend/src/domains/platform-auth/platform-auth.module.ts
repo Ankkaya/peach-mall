@@ -6,10 +6,12 @@ import { PlatformAuthController } from './platform-auth.controller';
 import { PlatformAuthService } from './platform-auth.service';
 import { PlatformJwtStrategy } from './strategies/platform-jwt.strategy';
 import { PlatformPermissionsGuard } from './guards/platform-permissions.guard';
+import { PlatformLogsModule } from '@/domains/platform-logs/platform-logs.module';
 
 @Module({
   imports: [
     CryptoKeysModule,
+    PlatformLogsModule,
     PassportModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'your-secret-key',
