@@ -113,6 +113,20 @@ export class PlatformLogsService {
     });
   }
 
+  findArchives(query: PagedTimeRangeDto) {
+    return this.page(this.prisma.logArchiveManifest, this.where(query, {
+      tenantId: null,
+      actorDomain: 'PLATFORM',
+    }), query);
+  }
+
+  findArchive(id: number) {
+    return this.findOne(this.prisma.logArchiveManifest, id, '平台日志归档不存在', {
+      tenantId: null,
+      actorDomain: 'PLATFORM',
+    });
+  }
+
   private where(query: PagedTimeRangeDto, extra: Record<string, unknown>) {
     return {
       actorDomain: 'PLATFORM',

@@ -10,6 +10,7 @@ const TENANT_PERMISSIONS = [
   'system:job-log:view',
   'system:alert:view', 'system:alert:ack',
   'system:log-archive:view', 'system:log-archive:manage',
+  'system:log-export',
 ];
 
 const PLATFORM_PERMISSIONS = [
@@ -18,6 +19,9 @@ const PLATFORM_PERMISSIONS = [
   'platform:log:login:view',
   'platform:log:error:view',
   'platform:log:alert:view',
+  'platform:log:archive:view',
+  'platform:log:archive:manage',
+  'platform:log:export',
 ];
 
 describe('observability permission seed', () => {

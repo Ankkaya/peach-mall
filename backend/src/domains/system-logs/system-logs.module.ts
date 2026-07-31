@@ -13,9 +13,15 @@ import { JobExecutionLogService } from './job-execution-log.service';
 import { AlertEventService } from './alert-event.service';
 import { FrontendErrorController } from './frontend-error.controller';
 import { GrafanaWebhookController } from './grafana-webhook.controller';
+import { MinioModule } from '@/infrastructure/minio/minio.module';
+import { LogArchiveService } from './log-archive.service';
+import { LogExportService } from './log-export.service';
+import { ApiAccessPartitionService } from './api-access-partition.service';
+import { LogRetentionService } from './log-retention.service';
+import { LogRetentionScheduler } from './log-retention.scheduler';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, MinioModule],
   controllers: [SystemLogsController, FrontendErrorController, GrafanaWebhookController],
   providers: [
     SystemLogsService,
@@ -25,6 +31,11 @@ import { GrafanaWebhookController } from './grafana-webhook.controller';
     FrontendErrorLogService,
     JobExecutionLogService,
     AlertEventService,
+    LogArchiveService,
+    LogExportService,
+    ApiAccessPartitionService,
+    LogRetentionService,
+    LogRetentionScheduler,
     GlobalExceptionFilter,
     {
       provide: APP_INTERCEPTOR,
@@ -39,6 +50,8 @@ import { GrafanaWebhookController } from './grafana-webhook.controller';
     FrontendErrorLogService,
     JobExecutionLogService,
     AlertEventService,
+    LogArchiveService,
+    LogExportService,
     GlobalExceptionFilter,
   ],
 })

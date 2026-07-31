@@ -24,6 +24,11 @@ const ROUTES = [
   ['findJobLog', RequestMethod.GET, 'jobs/:id', 'system:job-log:view'],
   ['findAlert', RequestMethod.GET, 'alerts/:id', 'system:alert:view'],
   ['findArchive', RequestMethod.GET, 'archives/:id', 'system:log-archive:view'],
+  ['stageArchiveRestore', RequestMethod.POST, 'archives/:archiveId/restore/stage', 'system:log-archive:manage'],
+  ['mergeArchiveRestore', RequestMethod.POST, 'archives/:archiveId/restore/merge', 'system:log-archive:manage'],
+  ['requestExport', RequestMethod.POST, 'exports', 'system:log-export'],
+  ['exportStatus', RequestMethod.GET, 'exports/:jobId', 'system:log-export'],
+  ['exportDownload', RequestMethod.GET, 'exports/:jobId/download', 'system:log-export'],
 ] as const;
 
 describe('SystemLogsController', () => {
@@ -86,5 +91,17 @@ describe('SystemLogsController', () => {
     await controller.findAccessLog('7', '2026-07-15T12:00:00.000Z');
 
     expect(service.findAccessLog).toHaveBeenCalledWith(7, '2026-07-15T12:00:00.000Z');
+  });
+
+  it('audits export requests and makes both restore confirmations critical', () => {
+    expect(Reflect.getMetadata(AUDIT_METADATA_KEY, SystemLogsController.prototype.requestExport))
+      .toEqual(expect.objectContaining({ semanticAction: 'REQUEST_LOG_EXPORT', critical: false }));
+    for (const handler of [
+      SystemLogsController.prototype.stageArchiveRestore,
+      SystemLogsController.prototype.mergeArchiveRestore,
+    ]) {
+      expect(Reflect.getMetadata(AUDIT_METADATA_KEY, handler))
+        .toEqual(expect.objectContaining({ critical: true }));
+    }
   });
 });

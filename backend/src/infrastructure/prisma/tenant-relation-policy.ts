@@ -26,6 +26,8 @@ export const TENANT_RELATION_POLICY_MODELS = [
   'AuditOutbox',
   'LogDeadLetter',
   'LogArchiveManifest',
+  'LogArchiveRestoreStage',
+  'LogExportFile',
   'LogRetentionRun',
 ] as const;
 
@@ -40,6 +42,8 @@ const TENANT_USER_REFERENCE_FIELDS: Readonly<Record<string, readonly string[]>> 
   AlertEvent: ['acknowledgedByUserId'],
   AuditOutbox: ['actorId'],
   LogArchiveManifest: ['createdByUserId'],
+  LogArchiveRestoreStage: ['stagedByUserId', 'mergedByUserId'],
+  LogExportFile: ['requestedByUserId'],
   LogRetentionRun: ['initiatedByUserId'],
 };
 

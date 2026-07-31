@@ -5,9 +5,11 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   Request,
   UseGuards,
+  Optional,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/guards/jwt-auth.guard';
@@ -24,6 +26,11 @@ import { QueryJobLogDto } from './dto/query-job-log.dto';
 import { QueryLoginLogDto } from './dto/query-login-log.dto';
 import { QueryOperationLogDto } from './dto/query-operation-log.dto';
 import { UpdateErrorStatusDto } from './dto/update-error-status.dto';
+import { RequestLogExportDto } from './dto/request-log-export.dto';
+import { RequestLogRestoreDto } from './dto/request-log-restore.dto';
+import { LogArchiveService } from './log-archive.service';
+import { LogExportService } from './log-export.service';
+import { TenantContextService } from '@/common/tenant/tenant-context.service';
 import { type ErrorSource, SystemLogsService } from './system-logs.service';
 
 @ApiTags('后台接口/系统日志')
@@ -31,7 +38,12 @@ import { type ErrorSource, SystemLogsService } from './system-logs.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class SystemLogsController {
-  constructor(private readonly systemLogsService: SystemLogsService) {}
+  constructor(
+    private readonly systemLogsService: SystemLogsService,
+    @Optional() private readonly archiveService?: LogArchiveService,
+    @Optional() private readonly exportService?: LogExportService,
+    @Optional() private readonly tenantContext?: TenantContextService,
+  ) {}
 
   @Get('operations')
   @RequirePermissions('system:audit:view')
@@ -189,9 +201,99 @@ export class SystemLogsController {
   findArchive(@Param('id') id: string) {
     return this.systemLogsService.findArchive(Number(id));
   }
+
+  @Post('archives/:archiveId/restore/stage')
+  @Audit({
+    module: 'system-logs', action: LogAction.CREATE, semanticAction: 'STAGE_LOG_RESTORE',
+    targetType: 'LogArchiveManifest', targetId: 'params.archiveId', captureDiff: false, critical: true,
+  })
+  @RequirePermissions('system:log-archive:manage')
+  @ApiOperation({ summary: '校验归档并写入恢复 staging' })
+  stageArchiveRestore(@Param('archiveId') archiveId: string, @Request() request: any) {
+    return this.requireArchiveService().stageRestore({
+      archiveId,
+      actorDomain: 'TENANT',
+      tenantId: this.requireTenantId(),
+      adminUserId: authenticatedUserId(request),
+    });
+  }
+
+  @Post('archives/:archiveId/restore/merge')
+  @Audit({
+    module: 'system-logs', action: LogAction.CREATE, semanticAction: 'MERGE_LOG_RESTORE',
+    targetType: 'LogArchiveManifest', targetId: 'params.archiveId', captureDiff: false, critical: true,
+  })
+  @RequirePermissions('system:log-archive:manage')
+  @ApiOperation({ summary: '二次确认并幂等合并 staging 日志' })
+  mergeArchiveRestore(
+    @Param('archiveId') archiveId: string,
+    @Request() request: any,
+    @Body() dto: RequestLogRestoreDto,
+  ) {
+    return this.requireArchiveService().mergeRestore({
+      archiveId,
+      actorDomain: 'TENANT',
+      tenantId: this.requireTenantId(),
+      adminUserId: authenticatedUserId(request),
+      reason: dto.reason,
+    });
+  }
+
+  @Post('exports')
+  @Audit({
+    module: 'system-logs', action: LogAction.CREATE, semanticAction: 'REQUEST_LOG_EXPORT',
+    targetType: 'LogExportFile', targetId: 'result.jobId', captureDiff: false, critical: false,
+  })
+  @RequirePermissions('system:log-export')
+  @ApiOperation({ summary: '申请异步日志导出' })
+  requestExport(@Request() request: any, @Body() dto: RequestLogExportDto) {
+    return this.requireExportService().requestExport({
+      actorDomain: 'TENANT',
+      tenantId: this.requireTenantId(),
+      logType: dto.logType,
+      startTime: new Date(dto.startTime),
+      endTime: new Date(dto.endTime),
+      requestedByUserId: authenticatedUserId(request),
+    });
+  }
+
+  @Get('exports/:jobId')
+  @RequirePermissions('system:log-export')
+  @ApiOperation({ summary: '查询日志导出任务' })
+  exportStatus(@Param('jobId') jobId: string) {
+    return this.requireExportService().getStatus(jobId, 'TENANT', this.requireTenantId());
+  }
+
+  @Get('exports/:jobId/download')
+  @RequirePermissions('system:log-export')
+  @ApiOperation({ summary: '获取短时日志导出下载地址' })
+  exportDownload(@Param('jobId') jobId: string) {
+    return this.requireExportService().getDownload(jobId, 'TENANT', this.requireTenantId());
+  }
+
+  private requireTenantId(): number {
+    if (!this.tenantContext) throw new Error('租户上下文服务不可用');
+    return this.tenantContext.requireTenantId();
+  }
+
+  private requireArchiveService(): LogArchiveService {
+    if (!this.archiveService) throw new Error('日志归档服务不可用');
+    return this.archiveService;
+  }
+
+  private requireExportService(): LogExportService {
+    if (!this.exportService) throw new Error('日志导出服务不可用');
+    return this.exportService;
+  }
 }
 
 function parseErrorSource(value: string): ErrorSource {
   if (value === 'backend' || value === 'frontend') return value;
   throw new BadRequestException('异常日志来源无效');
+}
+
+function authenticatedUserId(request: any): number {
+  const userId = Number(request.user?.userId ?? request.user?.sub);
+  if (!Number.isInteger(userId) || userId <= 0) throw new BadRequestException('管理员标识无效');
+  return userId;
 }

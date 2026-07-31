@@ -18,6 +18,16 @@ const DETAIL_ROUTES = [
   ['findLoginLog', 'logins/:id', 'platform:log:login:view'],
   ['findError', 'errors/:source/:id', 'platform:log:error:view'],
   ['findAlert', 'alerts/:id', 'platform:log:alert:view'],
+  ['findArchives', 'archives', 'platform:log:archive:view'],
+  ['findArchive', 'archives/:id', 'platform:log:archive:view'],
+  ['exportStatus', 'exports/:jobId', 'platform:log:export'],
+  ['exportDownload', 'exports/:jobId/download', 'platform:log:export'],
+] as const;
+
+const MUTATION_ROUTES = [
+  ['stageArchiveRestore', 'archives/:archiveId/restore/stage', 'platform:log:archive:manage'],
+  ['mergeArchiveRestore', 'archives/:archiveId/restore/merge', 'platform:log:archive:manage'],
+  ['requestExport', 'exports', 'platform:log:export'],
 ] as const;
 
 describe('PlatformLogsController', () => {
@@ -36,6 +46,12 @@ describe('PlatformLogsController', () => {
     for (const [name, path, permission] of DETAIL_ROUTES) {
       const handler = PlatformLogsController.prototype[name];
       expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
+      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
+      expect(Reflect.getMetadata(PLATFORM_PERMISSIONS_KEY, handler)).toEqual([permission]);
+    }
+    for (const [name, path, permission] of MUTATION_ROUTES) {
+      const handler = PlatformLogsController.prototype[name];
+      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
       expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
       expect(Reflect.getMetadata(PLATFORM_PERMISSIONS_KEY, handler)).toEqual([permission]);
     }

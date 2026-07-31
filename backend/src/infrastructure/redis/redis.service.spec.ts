@@ -9,6 +9,7 @@ describe('RedisService key namespaces', () => {
     incr: jest.Mock;
     expire: jest.Mock;
     ttl: jest.Mock;
+    eval: jest.Mock;
   };
 
   beforeEach(() => {
@@ -20,6 +21,7 @@ describe('RedisService key namespaces', () => {
       incr: jest.fn(),
       expire: jest.fn(),
       ttl: jest.fn(),
+      eval: jest.fn(),
     };
     (service as any).client = client;
   });
@@ -56,5 +58,38 @@ describe('RedisService key namespaces', () => {
     expect(() => service.forTenant(0)).toThrow('tenantId 必须是正整数');
     expect(() => service.forTenant(1).key('')).toThrow('Redis key 必须是非空');
     expect(() => service.forTenant(1).key(':bad')).toThrow('Redis key 必须是非空');
+  });
+
+  it('acquires owner-token locks and only renews or releases the current owner', async () => {
+    client.set.mockResolvedValueOnce('OK').mockResolvedValueOnce(null);
+    client.eval.mockResolvedValue(1);
+
+    const lock = await service.acquireLock('global:lock:log-retention', 30_000);
+    expect(lock?.token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(client.set).toHaveBeenCalledWith(
+      'global:lock:log-retention',
+      lock?.token,
+      { PX: 30_000, NX: true },
+    );
+    await expect(service.acquireLock('global:lock:log-retention', 30_000)).resolves.toBeNull();
+
+    await expect(service.renewLock(lock!, 30_000)).resolves.toBe(true);
+    await expect(service.releaseLock(lock!)).resolves.toBe(true);
+    expect(client.eval.mock.calls[0][0]).toContain("redis.call('get', KEYS[1])");
+    expect(client.eval.mock.calls[1][0]).toContain("redis.call('del', KEYS[1])");
+    expect(client.eval.mock.calls[1][1]).toEqual({ keys: [lock!.key], arguments: [lock!.token] });
+  });
+
+  it('rejects locks outside the internal allowlisted namespace', async () => {
+    await expect(service.acquireLock('tenant:1:user-input', 30_000)).rejects.toThrow(
+      '分布式锁 key 无效',
+    );
+  });
+
+  it('uses a unique owner token for every successful acquisition', async () => {
+    client.set.mockResolvedValue('OK');
+    const first = await service.acquireLock('global:lock:log-archive', 30_000);
+    const second = await service.acquireLock('global:lock:log-archive', 30_000);
+    expect(first?.token).not.toBe(second?.token);
   });
 });

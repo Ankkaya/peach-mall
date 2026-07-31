@@ -129,6 +129,14 @@ export class PlatformPrismaService {
     return this.prisma.logArchiveManifest;
   }
 
+  get logArchiveRestoreStage() {
+    return this.prisma.logArchiveRestoreStage;
+  }
+
+  get logExportFile() {
+    return this.prisma.logExportFile;
+  }
+
   get logRetentionRun() {
     return this.prisma.logRetentionRun;
   }

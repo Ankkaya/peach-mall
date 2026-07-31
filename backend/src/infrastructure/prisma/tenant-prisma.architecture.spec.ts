@@ -16,6 +16,7 @@ const PROTECTED_TENANT_FILES = [
 
 const UNRESTRICTED_PRISMA_IMPORT_ALLOWLIST = [
   'src/infrastructure/prisma/platform-prisma.service.ts',
+  'src/infrastructure/prisma/observability-maintenance-prisma.service.ts',
   'src/infrastructure/prisma/prisma.module.ts',
   'src/infrastructure/prisma/tenant-prisma.service.ts',
   'src/infrastructure/prisma/tenant-lookup.service.ts',
@@ -93,9 +94,14 @@ describe('tenant Prisma architecture boundary', () => {
       'utf8',
     );
 
-    expect(prismaModule).toContain(
-      'exports: [TenantPrismaService, PlatformPrismaService, TenantLookupService]',
-    );
+    for (const boundary of [
+      'TenantPrismaService',
+      'PlatformPrismaService',
+      'TenantLookupService',
+      'ObservabilityMaintenancePrismaService',
+    ]) {
+      expect(prismaModule).toMatch(new RegExp(`exports:\\s*\\[[\\s\\S]*?\\b${boundary}\\b`));
+    }
     expect(prismaModule).not.toMatch(/exports:\s*\[[^\]]*\bPrismaService\b/);
   });
 });

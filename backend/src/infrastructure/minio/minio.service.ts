@@ -3,6 +3,8 @@ import * as Minio from 'minio';
 import { BufferedFile } from './dto/file.dto';
 import { Readable } from 'stream';
 
+const OBSERVABILITY_OBJECT_KEY = /^(?:log-archives|log-exports)\/[A-Za-z0-9_.-]+\/(?:TENANT|PLATFORM|SYSTEM)\/(?:[1-9][0-9]*|platform|system)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+$/;
+
 @Injectable()
 export class MinioService implements OnModuleInit {
   private readonly logger = new Logger('MinioService');
@@ -224,6 +226,46 @@ export class MinioService implements OnModuleInit {
     };
   }
 
+  async uploadObservabilityStream(
+    objectKey: string,
+    stream: Readable,
+    contentType = 'application/octet-stream',
+    size?: number,
+  ): Promise<{ objectKey: string; etag: string }> {
+    this.assertObservabilityObjectKey(objectKey);
+    const objectInfo = await this.minioClient.putObject(
+      this.bucketName,
+      objectKey,
+      stream,
+      size,
+      { 'Content-Type': contentType },
+    );
+    return { objectKey, etag: objectInfo.etag };
+  }
+
+  async downloadObservabilityStream(objectKey: string): Promise<Readable> {
+    this.assertObservabilityObjectKey(objectKey);
+    return this.minioClient.getObject(this.bucketName, objectKey);
+  }
+
+  async statObservabilityObject(objectKey: string): Promise<Minio.BucketItemStat> {
+    this.assertObservabilityObjectKey(objectKey);
+    return this.minioClient.statObject(this.bucketName, objectKey);
+  }
+
+  async deleteObservabilityObject(objectKey: string): Promise<void> {
+    this.assertObservabilityObjectKey(objectKey);
+    await this.minioClient.removeObject(this.bucketName, objectKey);
+  }
+
+  async getObservabilityDownloadUrl(objectKey: string, expirySeconds = 300): Promise<string> {
+    this.assertObservabilityObjectKey(objectKey);
+    if (!Number.isInteger(expirySeconds) || expirySeconds < 30 || expirySeconds > 300) {
+      throw new Error('下载链接有效期必须在 30 到 300 秒之间');
+    }
+    return this.minioClient.presignedGetObject(this.bucketName, objectKey, expirySeconds);
+  }
+
   normalizeStoredFileReference(value?: string | null): string | null {
     if (!value) {
       return null;
@@ -314,5 +356,17 @@ export class MinioService implements OnModuleInit {
 
   private ensureTrailingSlash(value: string): string {
     return value.endsWith('/') ? value : `${value}/`;
+  }
+
+  private assertObservabilityObjectKey(objectKey: string): void {
+    if (
+      typeof objectKey !== 'string' ||
+      objectKey.includes('..') ||
+      objectKey.includes('\\') ||
+      objectKey.includes('//') ||
+      !OBSERVABILITY_OBJECT_KEY.test(objectKey)
+    ) {
+      throw new Error('可观测性对象 key 无效');
+    }
   }
 }

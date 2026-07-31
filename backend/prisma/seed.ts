@@ -19,6 +19,9 @@ const PLATFORM_ADMIN_PERMISSIONS = [
   'platform:log:login:view',
   'platform:log:error:view',
   'platform:log:alert:view',
+  'platform:log:archive:view',
+  'platform:log:archive:manage',
+  'platform:log:export',
 ] as const;
 
 function addDays(base: Date, days: number) {
@@ -239,6 +242,7 @@ async function main() {
     ['logs', '查看任务日志', 'system:job-log:view'],
     ['logs', '查看告警记录', 'system:alert:view'], ['logs', '确认告警', 'system:alert:ack'],
     ['logs', '查看日志归档', 'system:log-archive:view'], ['logs', '管理日志归档', 'system:log-archive:manage'],
+    ['logs', '导出日志', 'system:log-export'],
     ['dictionaries', '新增字典类型', 'system:dictionary:create'], ['dictionaries', '编辑字典类型', 'system:dictionary:update'], ['dictionaries', '删除字典类型', 'system:dictionary:delete'],
     ['dictionaries', '新增字典项', 'system:dictionary:item:create'], ['dictionaries', '编辑字典项', 'system:dictionary:item:update'], ['dictionaries', '删除字典项', 'system:dictionary:item:delete'],
   ] as const;

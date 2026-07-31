@@ -36,6 +36,8 @@ describe('tenant Prisma operation transformer', () => {
       'AuditOutbox',
       'LogDeadLetter',
       'LogArchiveManifest',
+      'LogArchiveRestoreStage',
+      'LogExportFile',
       'LogRetentionRun',
     ]);
   });

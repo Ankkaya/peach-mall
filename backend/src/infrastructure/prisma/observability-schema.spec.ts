@@ -18,6 +18,8 @@ const OBSERVABILITY_TENANT_MODELS = [
   'AuditOutbox',
   'LogDeadLetter',
   'LogArchiveManifest',
+  'LogArchiveRestoreStage',
+  'LogExportFile',
   'LogRetentionRun',
 ] as const;
 
@@ -27,6 +29,13 @@ describe('observability persistence schema', () => {
     join(
       process.cwd(),
       'prisma/migrations/20260731010000_add_observability_core/migration.sql',
+    ),
+    'utf8',
+  );
+  const taskNineMigration = readFileSync(
+    join(
+      process.cwd(),
+      'prisma/migrations/20260731020000_add_log_restore_and_export/migration.sql',
     ),
     'utf8',
   );
@@ -47,7 +56,7 @@ describe('observability persistence schema', () => {
       'PlatformLoginLog',
     ]) {
       expect(schema).toMatch(new RegExp(`model\\s+${modelName}\\s*\\{`));
-      expect(migration).toContain(`CREATE TABLE "${modelName}"`);
+      expect(`${migration}\n${taskNineMigration}`).toContain(`CREATE TABLE "${modelName}"`);
     }
   });
 
@@ -94,6 +103,8 @@ describe('observability persistence schema', () => {
       'auditOutbox',
       'logDeadLetter',
       'logArchiveManifest',
+      'logArchiveRestoreStage',
+      'logExportFile',
       'logRetentionRun',
     ]) {
       expect((tenantPrisma as unknown as Record<string, unknown>)[delegate]).toBeDefined();
@@ -108,6 +119,17 @@ describe('observability persistence schema', () => {
         tenantPrisma.withTenantData({ eventId: 'evt-1' }),
       ),
     ).toEqual(expect.objectContaining({ tenantId: 7, eventId: 'evt-1' }));
+  });
+
+  it('uses scoped restore staging and durable export identities', () => {
+    expect(schema).toMatch(/@@unique\(\[archiveId, eventId\]\)/);
+    expect(taskNineMigration).toContain('LogArchiveRestoreStage_archiveId_eventId_key');
+    expect(taskNineMigration).toContain('LogExportFile_jobId_key');
+    expect(taskNineMigration).toContain('LogExportFile_objectKey_key');
+    expect(taskNineMigration).toContain('LogExportFile_expiresAt_idx');
+    expect(taskNineMigration.indexOf('DETACH PARTITION "ApiAccessLog_default"'))
+      .toBeLessThan(taskNineMigration.indexOf('CREATE TABLE %I PARTITION OF "ApiAccessLog"'));
+    expect(taskNineMigration).toContain('INSERT INTO "ApiAccessLog" SELECT * FROM %I');
   });
 
   it('uses a partition-compatible API access identity in Prisma and SQL', () => {

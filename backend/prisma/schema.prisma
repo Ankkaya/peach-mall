@@ -26,28 +26,30 @@ model Tenant {
   deletedAt    DateTime?
   ownerUserId  Int?         @unique
 
-  users           User[]               @relation("TenantUsers")
-  owner           User?                @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
-  roles           Role[]
-  menus           Menu[]
-  menuGrants      TenantMenuGrant[]
-  roleMenuGrants  RoleMenuGrant[]
-  systemSettings  SystemSetting[]
-  dictionaryTypes DictionaryType[]
-  dictionaryItems DictionaryItem[]
-  operationLogs   OperationLog[]
-  loginLogs       LoginLog[]
-  uploadRecords   UploadRecord[]
-  apiAccessLogs   ApiAccessLog[]
-  apiErrorLogs    ApiErrorLog[]
-  frontendErrors  FrontendErrorLog[]
-  jobExecutions   JobExecutionLog[]
-  alertEvents     AlertEvent[]
-  auditOutbox     AuditOutbox[]
-  logDeadLetters  LogDeadLetter[]
-  logArchives     LogArchiveManifest[]
-  retentionRuns   LogRetentionRun[]
-  subscription    TenantSubscription?
+  users            User[]                   @relation("TenantUsers")
+  owner            User?                    @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  roles            Role[]
+  menus            Menu[]
+  menuGrants       TenantMenuGrant[]
+  roleMenuGrants   RoleMenuGrant[]
+  systemSettings   SystemSetting[]
+  dictionaryTypes  DictionaryType[]
+  dictionaryItems  DictionaryItem[]
+  operationLogs    OperationLog[]
+  loginLogs        LoginLog[]
+  uploadRecords    UploadRecord[]
+  apiAccessLogs    ApiAccessLog[]
+  apiErrorLogs     ApiErrorLog[]
+  frontendErrors   FrontendErrorLog[]
+  jobExecutions    JobExecutionLog[]
+  alertEvents      AlertEvent[]
+  auditOutbox      AuditOutbox[]
+  logDeadLetters   LogDeadLetter[]
+  logArchives      LogArchiveManifest[]
+  logRestoreStages LogArchiveRestoreStage[]
+  logExportFiles   LogExportFile[]
+  retentionRuns    LogRetentionRun[]
+  subscription     TenantSubscription?
 
   @@unique([id, ownerUserId])
   @@index([deletedAt])
@@ -616,12 +618,62 @@ model LogArchiveManifest {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant        Tenant?                  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  restoreStages LogArchiveRestoreStage[]
 
   @@index([tenantId, createdAt])
   @@index([actorDomain, createdAt])
   @@index([logType, rangeStart, rangeEnd])
   @@index([status, createdAt])
+}
+
+model LogArchiveRestoreStage {
+  id             Int         @id @default(autoincrement())
+  archiveId      String
+  eventId        String
+  actorDomain    ActorDomain
+  tenantId       Int?
+  logType        String
+  payload        Json
+  status         String      @default("STAGED")
+  stagedByUserId Int
+  mergedByUserId Int?
+  mergeReason    String?
+  mergedAt       DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  archive LogArchiveManifest @relation(fields: [archiveId], references: [archiveId], onDelete: Restrict)
+  tenant  Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([archiveId, eventId])
+  @@index([tenantId, createdAt, status])
+  @@index([actorDomain, createdAt, status])
+}
+
+model LogExportFile {
+  id                Int         @id @default(autoincrement())
+  jobId             String      @unique @default(uuid())
+  actorDomain       ActorDomain
+  tenantId          Int?
+  logType           String
+  rangeStart        DateTime
+  rangeEnd          DateTime
+  objectKey         String      @unique
+  status            String      @default("PENDING")
+  recordCount       Int         @default(0)
+  sha256            String?
+  requestedByUserId Int
+  expiresAt         DateTime
+  error             String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt, status])
+  @@index([actorDomain, createdAt, status])
+  @@index([expiresAt])
 }
 
 model LogRetentionRun {

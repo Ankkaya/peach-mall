@@ -1,9 +1,27 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { createClient, RedisClientType } from 'redis';
+import { randomUUID } from 'node:crypto';
 
 type TokenType = 'access' | 'refresh';
 
 type RedisScope = 'tenant' | 'platform' | 'global';
+
+export interface RedisOwnerLock {
+  key: string;
+  token: string;
+}
+
+const INTERNAL_LOCK_KEY = /^global:lock:(?:log-retention|log-archive|api-access-partition)$/;
+const COMPARE_RENEW_LOCK = `
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('pexpire', KEYS[1], ARGV[2])
+end
+return 0`;
+const COMPARE_RELEASE_LOCK = `
+if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('del', KEYS[1])
+end
+return 0`;
 
 export class ScopedRedisClient {
   constructor(
@@ -222,6 +240,33 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return Number(await this.client.ttl(key));
   }
 
+  async acquireLock(key: string, ttlMs: number): Promise<RedisOwnerLock | null> {
+    this.assertLockInput(key, ttlMs);
+    const token = randomUUID();
+    const result = await this.client.set(key, token, { PX: ttlMs, NX: true });
+    return result === 'OK' ? { key, token } : null;
+  }
+
+  async renewLock(lock: RedisOwnerLock, ttlMs: number): Promise<boolean> {
+    this.assertLock(lock);
+    this.assertLockInput(lock.key, ttlMs);
+    const result = await this.client.eval(COMPARE_RENEW_LOCK, {
+      keys: [lock.key],
+      arguments: [lock.token, String(ttlMs)],
+    });
+    return Number(result) === 1;
+  }
+
+  async releaseLock(lock: RedisOwnerLock): Promise<boolean> {
+    this.assertLock(lock);
+    this.assertLockInput(lock.key, 1_000);
+    const result = await this.client.eval(COMPARE_RELEASE_LOCK, {
+      keys: [lock.key],
+      arguments: [lock.token],
+    });
+    return Number(result) === 1;
+  }
+
   async setPlatformToken(
     userId: number,
     token: string,
@@ -272,5 +317,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   private scoped(scope: RedisScope, id?: number): ScopedRedisClient {
     return new ScopedRedisClient(this, id === undefined ? scope : `${scope}:${id}`);
+  }
+
+  private assertLockInput(key: string, ttlMs: number): void {
+    if (!INTERNAL_LOCK_KEY.test(key)) throw new Error('分布式锁 key 无效');
+    if (!Number.isInteger(ttlMs) || ttlMs < 1_000 || ttlMs > 24 * 60 * 60 * 1_000) {
+      throw new Error('分布式锁 TTL 无效');
+    }
+  }
+
+  private assertLock(lock: RedisOwnerLock): void {
+    if (!lock || typeof lock.token !== 'string' || !/^[0-9a-f-]{36}$/.test(lock.token)) {
+      throw new Error('分布式锁 owner token 无效');
+    }
   }
 }

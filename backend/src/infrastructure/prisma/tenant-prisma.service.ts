@@ -112,6 +112,14 @@ export class TenantPrismaService {
     return this.client.logArchiveManifest;
   }
 
+  get logArchiveRestoreStage() {
+    return this.client.logArchiveRestoreStage;
+  }
+
+  get logExportFile() {
+    return this.client.logExportFile;
+  }
+
   get logRetentionRun() {
     return this.client.logRetentionRun;
   }
