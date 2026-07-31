@@ -24,6 +24,7 @@ const ROUTES = [
   ['findJobLog', RequestMethod.GET, 'jobs/:id', 'system:job-log:view'],
   ['findAlert', RequestMethod.GET, 'alerts/:id', 'system:alert:view'],
   ['findArchive', RequestMethod.GET, 'archives/:id', 'system:log-archive:view'],
+  ['archiveDownload', RequestMethod.GET, 'archives/:archiveId/download', 'system:log-archive:view'],
   ['stageArchiveRestore', RequestMethod.POST, 'archives/:archiveId/restore/stage', 'system:log-archive:manage'],
   ['mergeArchiveRestore', RequestMethod.POST, 'archives/:archiveId/restore/merge', 'system:log-archive:manage'],
   ['requestExport', RequestMethod.POST, 'exports', 'system:log-export'],

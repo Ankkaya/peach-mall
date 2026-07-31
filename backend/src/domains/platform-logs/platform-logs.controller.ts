@@ -15,6 +15,7 @@ import { RequestLogRestoreDto } from '@/domains/system-logs/dto/request-log-rest
 import { LogArchiveService } from '@/domains/system-logs/log-archive.service';
 import { LogExportService } from '@/domains/system-logs/log-export.service';
 import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
+import { LogArchiveDownloadService } from '@/domains/system-logs/log-archive-download.service';
 
 @ApiTags('平台接口/日志管理')
 @Controller('platform/logs')
@@ -25,6 +26,7 @@ export class PlatformLogsController {
     private readonly service: PlatformLogsService,
     @Optional() private readonly archiveService?: LogArchiveService,
     @Optional() private readonly exportService?: LogExportService,
+    @Optional() private readonly archiveDownloads?: LogArchiveDownloadService,
   ) {}
 
   @Get('operations')
@@ -93,6 +95,12 @@ export class PlatformLogsController {
   @RequirePlatformPermissions('platform:log:archive:view')
   findArchive(@Param('id') id: string) {
     return this.service.findArchive(Number(id));
+  }
+
+  @Get('archives/:archiveId/download')
+  @RequirePlatformPermissions('platform:log:archive:view')
+  archiveDownload(@Param('archiveId') archiveId: string) {
+    return this.requireArchiveDownloads().getDownload(archiveId, 'PLATFORM');
   }
 
   @Post('archives/:archiveId/restore/stage')
@@ -164,6 +172,11 @@ export class PlatformLogsController {
   private requireExportService(): LogExportService {
     if (!this.exportService) throw new Error('日志导出服务不可用');
     return this.exportService;
+  }
+
+  private requireArchiveDownloads(): LogArchiveDownloadService {
+    if (!this.archiveDownloads) throw new Error('日志归档下载服务不可用');
+    return this.archiveDownloads;
   }
 }
 

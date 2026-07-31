@@ -1,5 +1,6 @@
 import { LogExportService } from './log-export.service';
 import { Readable } from 'node:stream';
+import { LogDownloadTokenService } from './log-download-token.service';
 
 describe('LogExportService', () => {
   beforeEach(() => {
@@ -38,7 +39,8 @@ describe('LogExportService', () => {
     const sanitizer = { sanitize: jest.fn((row) => ({ ...row, password: '[REDACTED]' })) };
     const tenantContext = { run: jest.fn((_context, callback) => callback()) };
     const service = new LogExportService(
-      tenantPrisma as any, {} as any, minio as any, jobs as any, sanitizer as any, tenantContext as any,
+      tenantPrisma as any, {} as any, minio as any, jobs as any, sanitizer as any,
+      new LogDownloadTokenService(), tenantContext as any,
     );
     const result = await service.requestExport({ actorDomain: 'TENANT', tenantId: 7, logType: 'operation', startTime: new Date('2026-07-01'), endTime: new Date('2026-08-01'), requestedByUserId: 9 });
 
@@ -88,6 +90,7 @@ describe('LogExportService', () => {
     };
     const service = new LogExportService(
       tenantPrisma as any, {} as any, {} as any, {} as any, {} as any,
+      new LogDownloadTokenService(),
     );
     try {
       await expect(service.getDownload(jobId, 'TENANT', 7)).rejects.toThrow(

@@ -20,6 +20,7 @@ const DETAIL_ROUTES = [
   ['findAlert', 'alerts/:id', 'platform:log:alert:view'],
   ['findArchives', 'archives', 'platform:log:archive:view'],
   ['findArchive', 'archives/:id', 'platform:log:archive:view'],
+  ['archiveDownload', 'archives/:archiveId/download', 'platform:log:archive:view'],
   ['exportStatus', 'exports/:jobId', 'platform:log:export'],
   ['exportDownload', 'exports/:jobId/download', 'platform:log:export'],
 ] as const;

@@ -20,6 +20,9 @@ import { ApiAccessPartitionService } from './api-access-partition.service';
 import { LogRetentionService } from './log-retention.service';
 import { LogRetentionScheduler } from './log-retention.scheduler';
 import { LogExportDownloadController } from './log-export-download.controller';
+import { LogDownloadTokenService } from './log-download-token.service';
+import { LogArchiveDownloadService } from './log-archive-download.service';
+import { LogArchiveDownloadController } from './log-archive-download.controller';
 
 @Module({
   imports: [PrismaModule, MinioModule],
@@ -28,6 +31,7 @@ import { LogExportDownloadController } from './log-export-download.controller';
     FrontendErrorController,
     GrafanaWebhookController,
     LogExportDownloadController,
+    LogArchiveDownloadController,
   ],
   providers: [
     SystemLogsService,
@@ -39,6 +43,8 @@ import { LogExportDownloadController } from './log-export-download.controller';
     AlertEventService,
     LogArchiveService,
     LogExportService,
+    LogDownloadTokenService,
+    LogArchiveDownloadService,
     ApiAccessPartitionService,
     LogRetentionService,
     LogRetentionScheduler,
@@ -58,6 +64,7 @@ import { LogExportDownloadController } from './log-export-download.controller';
     AlertEventService,
     LogArchiveService,
     LogExportService,
+    LogArchiveDownloadService,
     GlobalExceptionFilter,
   ],
 })

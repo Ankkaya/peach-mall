@@ -86,7 +86,10 @@ describe('AccessLogInterceptor', () => {
     expect(accessLogs.enqueue).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
   });
 
-  it('redacts the download authorization token from structured proxy access logs', async () => {
+  it.each([
+    ['/api/log-exports', '/download/:jobId', '/api/log-exports/download/123'],
+    ['/api/log-archives', '/download/:archiveId', '/api/log-archives/download/123'],
+  ])('redacts the download authorization token from structured proxy access logs for %s', async (baseUrl, routePath, requestPath) => {
     const safeLogger = { log: jest.fn(), warn: jest.fn() };
     const interceptor = new AccessLogInterceptor(
       accessLogs as any,
@@ -98,9 +101,9 @@ describe('AccessLogInterceptor', () => {
     const token = 'v1.encoded-payload.download-signature-canary';
     await lastValueFrom(interceptor.intercept(httpContext({
       method: 'GET',
-      baseUrl: '/api/log-exports',
-      route: { path: '/download/:jobId' },
-      originalUrl: `/api/log-exports/download/123?token=${token}`,
+      baseUrl,
+      route: { path: routePath },
+      originalUrl: `${requestPath}?token=${token}`,
       query: { token },
       params: { jobId: '123' },
       requestId: 'request-1',

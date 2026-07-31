@@ -30,6 +30,7 @@ import { RequestLogExportDto } from './dto/request-log-export.dto';
 import { RequestLogRestoreDto } from './dto/request-log-restore.dto';
 import { LogArchiveService } from './log-archive.service';
 import { LogExportService } from './log-export.service';
+import { LogArchiveDownloadService } from './log-archive-download.service';
 import { TenantContextService } from '@/common/tenant/tenant-context.service';
 import { type ErrorSource, SystemLogsService } from './system-logs.service';
 
@@ -43,6 +44,7 @@ export class SystemLogsController {
     @Optional() private readonly archiveService?: LogArchiveService,
     @Optional() private readonly exportService?: LogExportService,
     @Optional() private readonly tenantContext?: TenantContextService,
+    @Optional() private readonly archiveDownloads?: LogArchiveDownloadService,
   ) {}
 
   @Get('operations')
@@ -202,6 +204,13 @@ export class SystemLogsController {
     return this.systemLogsService.findArchive(Number(id));
   }
 
+  @Get('archives/:archiveId/download')
+  @RequirePermissions('system:log-archive:view')
+  @ApiOperation({ summary: '获取短时日志归档下载地址' })
+  archiveDownload(@Param('archiveId') archiveId: string) {
+    return this.requireArchiveDownloads().getDownload(archiveId, 'TENANT', this.requireTenantId());
+  }
+
   @Post('archives/:archiveId/restore/stage')
   @Audit({
     module: 'system-logs', action: LogAction.CREATE, semanticAction: 'STAGE_LOG_RESTORE',
@@ -284,6 +293,11 @@ export class SystemLogsController {
   private requireExportService(): LogExportService {
     if (!this.exportService) throw new Error('日志导出服务不可用');
     return this.exportService;
+  }
+
+  private requireArchiveDownloads(): LogArchiveDownloadService {
+    if (!this.archiveDownloads) throw new Error('日志归档下载服务不可用');
+    return this.archiveDownloads;
   }
 }
 
