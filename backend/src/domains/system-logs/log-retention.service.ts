@@ -107,18 +107,42 @@ export class LogRetentionService {
 
   private async expireArchiveObjects(cutoff: Date): Promise<number> {
     const manifests = await this.prisma.logArchiveManifest.findMany({
-      where: { status: 'VERIFIED', verifiedAt: { lt: cutoff } },
+      where: {
+        status: { in: ['VERIFIED', 'EXPIRING', 'EXPIRY_FAILED'] },
+        verifiedAt: { lt: cutoff },
+      },
       orderBy: { verifiedAt: 'asc' },
       take: 1_000,
     });
     let expired = 0;
     for (const manifest of manifests) {
-      await this.minio!.deleteObservabilityObject(manifest.objectKey);
-      const result = await this.prisma.logArchiveManifest.updateMany({
-        where: { id: manifest.id, status: 'VERIFIED' },
-        data: { status: 'EXPIRED' },
+      const claimed = await this.prisma.logArchiveManifest.updateMany({
+        where: { id: manifest.id, status: manifest.status },
+        data: { status: 'EXPIRING', error: null },
       });
-      expired += result.count;
+      if (claimed.count !== 1) continue;
+      try {
+        await this.minio!.deleteObservabilityObject(manifest.objectKey);
+        const result = await this.prisma.logArchiveManifest.updateMany({
+          where: { id: manifest.id, status: 'EXPIRING' },
+          data: { status: 'EXPIRED', error: null },
+        });
+        if (result.count !== 1) throw new Error('归档过期最终状态更新冲突');
+        expired += 1;
+      } catch (error) {
+        try {
+          await this.prisma.logArchiveManifest.updateMany({
+            where: { id: manifest.id, status: 'EXPIRING' },
+            data: {
+              status: 'EXPIRY_FAILED',
+              error: error instanceof Error ? error.message.slice(0, 2_000) : 'Unknown expiry error',
+            },
+          });
+        } catch {
+          // EXPIRING remains recoverable and never falsely claims the object is VERIFIED.
+        }
+        throw error;
+      }
     }
     return expired;
   }
@@ -146,7 +170,6 @@ export class LogRetentionService {
         const rows = await mapping.delegate.findMany({
           where: {
             createdAt: { lt: cutoff },
-            eventId: { not: null },
             ...(actorDomain === 'TENANT' ? { tenantId } : { actorDomain: 'PLATFORM' }),
           },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],

@@ -31,6 +31,7 @@ describe('LogRetentionService', () => {
     const old = {
       id: 8,
       objectKey: 'log-archives/test/SYSTEM/system/operation/2025/01/archive.ndjson.gz',
+      status: 'VERIFIED',
     };
     const emptyDelegate = { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn() };
     const prisma = {
@@ -56,11 +57,54 @@ describe('LogRetentionService', () => {
     );
     await service.run(new Date('2026-07-31T00:00:00Z'));
     expect(prisma.logArchiveManifest.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { status: 'VERIFIED', verifiedAt: { lt: new Date('2025-07-31T00:00:00Z') } },
+      where: { status: { in: ['VERIFIED', 'EXPIRING', 'EXPIRY_FAILED'] }, verifiedAt: { lt: new Date('2025-07-31T00:00:00Z') } },
     }));
     expect(minio.deleteObservabilityObject).toHaveBeenCalledWith(old.objectKey);
-    expect(prisma.logArchiveManifest.updateMany).toHaveBeenCalledWith({
-      where: { id: 8, status: 'VERIFIED' }, data: { status: 'EXPIRED' },
+    expect(prisma.logArchiveManifest.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 8, status: 'VERIFIED' }, data: { status: 'EXPIRING', error: null },
     });
+    expect(prisma.logArchiveManifest.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 8, status: 'EXPIRING' }, data: { status: 'EXPIRED', error: null },
+    });
+  });
+
+  it('never leaves a VERIFIED manifest after object deletion when final status persistence fails', async () => {
+    const state = { status: 'VERIFIED' };
+    const manifest = {
+      id: 9, status: 'VERIFIED',
+      objectKey: 'log-archives/test/SYSTEM/system/operation/2025/01/archive.ndjson.gz',
+    };
+    let updates = 0;
+    const logArchiveManifest = {
+      findMany: jest.fn().mockResolvedValue([manifest]),
+      updateMany: jest.fn(async ({ where, data }) => {
+        if (where.status !== state.status) return { count: 0 };
+        updates += 1;
+        if (updates === 2) throw new Error('final database update failed');
+        state.status = data.status;
+        return { count: 1 };
+      }),
+    };
+    const empty = { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn() };
+    const prisma = {
+      operationLog: empty, loginLog: empty, platformOperationLog: empty, platformLoginLog: empty,
+      apiAccessLog: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      apiErrorLog: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      frontendErrorLog: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      jobExecutionLog: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      tenant: { findMany: jest.fn().mockResolvedValue([]) },
+      logRetentionRun: { create: jest.fn().mockResolvedValue({ id: 1 }), update: jest.fn() },
+      logArchiveManifest,
+    };
+    const minio = { deleteObservabilityObject: jest.fn().mockResolvedValue(undefined) };
+    const service = new LogRetentionService(
+      prisma as any, { archiveAndDelete: jest.fn() } as any, { maintain: jest.fn() } as any,
+      undefined, minio as any,
+    );
+    await expect(service.run(new Date('2026-07-31T00:00:00Z')))
+      .rejects.toThrow('final database update failed');
+    expect(minio.deleteObservabilityObject).toHaveBeenCalled();
+    expect(state.status).toBe('EXPIRY_FAILED');
+    expect(state.status).not.toBe('VERIFIED');
   });
 });

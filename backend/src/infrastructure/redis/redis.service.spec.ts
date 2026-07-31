@@ -92,4 +92,15 @@ describe('RedisService key namespaces', () => {
     const second = await service.acquireLock('global:lock:log-archive', 30_000);
     expect(first?.token).not.toBe(second?.token);
   });
+
+  it('uses millisecond PX TTL and rejects renew/release from a non-owner', async () => {
+    client.set.mockResolvedValue('OK');
+    client.eval.mockResolvedValue(0);
+    const lock = await service.acquireLock('global:lock:api-access-partition', 1_234);
+    expect(client.set).toHaveBeenCalledWith(
+      'global:lock:api-access-partition', lock?.token, { PX: 1_234, NX: true },
+    );
+    await expect(service.renewLock(lock!, 2_345)).resolves.toBe(false);
+    await expect(service.releaseLock(lock!)).resolves.toBe(false);
+  });
 });

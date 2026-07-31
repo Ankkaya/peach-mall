@@ -69,6 +69,7 @@ function validateRuntimeEnv(): void {
   assertRequiredEnv('CORS_ORIGINS');
   assertSafeSecret('JWT_SECRET');
   assertSafeSecret('JWT_REFRESH_SECRET');
+  assertSafeSecret('LOG_EXPORT_DOWNLOAD_SECRET');
 }
 
 async function bootstrap() {

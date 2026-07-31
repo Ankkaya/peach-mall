@@ -258,14 +258,6 @@ export class MinioService implements OnModuleInit {
     await this.minioClient.removeObject(this.bucketName, objectKey);
   }
 
-  async getObservabilityDownloadUrl(objectKey: string, expirySeconds = 300): Promise<string> {
-    this.assertObservabilityObjectKey(objectKey);
-    if (!Number.isInteger(expirySeconds) || expirySeconds < 30 || expirySeconds > 300) {
-      throw new Error('下载链接有效期必须在 30 到 300 秒之间');
-    }
-    return this.minioClient.presignedGetObject(this.bucketName, objectKey, expirySeconds);
-  }
-
   normalizeStoredFileReference(value?: string | null): string | null {
     if (!value) {
       return null;

@@ -86,6 +86,32 @@ describe('AccessLogInterceptor', () => {
     expect(accessLogs.enqueue).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
   });
 
+  it('redacts the download authorization token from structured proxy access logs', async () => {
+    const safeLogger = { log: jest.fn(), warn: jest.fn() };
+    const interceptor = new AccessLogInterceptor(
+      accessLogs as any,
+      requestContext as any,
+      new SensitiveDataSanitizer(),
+      safeLogger as any,
+      reflector as any,
+    );
+    const token = 'v1.encoded-payload.download-signature-canary';
+    await lastValueFrom(interceptor.intercept(httpContext({
+      method: 'GET',
+      baseUrl: '/api/log-exports',
+      route: { path: '/download/:jobId' },
+      originalUrl: `/api/log-exports/download/123?token=${token}`,
+      query: { token },
+      params: { jobId: '123' },
+      requestId: 'request-1',
+    }), { handle: () => of('stream') }));
+
+    expect(safeLogger.log).toHaveBeenCalledWith(expect.objectContaining({
+      query: { token: '[REDACTED]' },
+    }));
+    expect(JSON.stringify(safeLogger.log.mock.calls)).not.toContain(token);
+  });
+
   it.each([
     '/health',
     '/internal/metrics',

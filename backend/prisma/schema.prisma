@@ -276,7 +276,7 @@ model DictionaryItem {
 // 操作日志
 model OperationLog {
   id             Int         @id @default(autoincrement())
-  eventId        String?     @unique
+  eventId        String      @unique @default(uuid())
   tenantId       Int
   userId         Int?
   username       String?
@@ -324,7 +324,7 @@ model OperationLog {
 // 登录日志
 model LoginLog {
   id          Int          @id @default(autoincrement())
-  eventId     String?      @unique
+  eventId     String       @unique @default(uuid())
   tenantId    Int
   userId      Int?
   username    String?
@@ -770,7 +770,7 @@ model TenantSubscription {
 
 model PlatformOperationLog {
   id             Int                     @id @default(autoincrement())
-  eventId        String?                 @unique
+  eventId        String                  @unique @default(uuid())
   platformUserId Int?
   username       String?
   actorDomain    ActorDomain             @default(PLATFORM)

@@ -50,14 +50,4 @@ describe('MinioService observability objects', () => {
     expect(client.getObject).not.toHaveBeenCalled();
   });
 
-  it('bounds signed download URLs to a short lifetime', async () => {
-    (client as any).presignedGetObject = jest.fn().mockResolvedValue('https://example.test/signed');
-    const key = 'log-exports/test/TENANT/7/operation/2026-07-31/file.ndjson.gz';
-    await expect(service.getObservabilityDownloadUrl(key, 301))
-      .rejects.toThrow('下载链接有效期');
-    await service.getObservabilityDownloadUrl(key, 300);
-    expect((client as any).presignedGetObject).toHaveBeenCalledWith(
-      expect.any(String), key, 300,
-    );
-  });
 });

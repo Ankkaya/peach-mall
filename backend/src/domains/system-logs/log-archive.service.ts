@@ -151,13 +151,13 @@ export class LogArchiveService {
       status: 'STAGED',
       stagedByUserId: input.adminUserId,
     }));
-    await repository.logArchiveRestoreStage.createMany({
+    const staged = await repository.logArchiveRestoreStage.createMany({
       data: input.actorDomain === 'TENANT'
         ? data.map((row) => this.tenantPrisma.withTenantData(row))
         : data.map((row) => ({ ...row, tenantId: null })),
       skipDuplicates: true,
     });
-    return { archiveId: manifest.archiveId, stagedCount: data.length };
+    return { archiveId: manifest.archiveId, stagedCount: staged.count };
   }
 
   async mergeRestore(input: {
@@ -177,39 +177,39 @@ export class LogArchiveService {
     if (!manifest || manifest.status !== ARCHIVE_STATUS.VERIFIED) {
       throw new NotFoundException('已验证归档记录不存在');
     }
-    const stages = await repository.logArchiveRestoreStage.findMany({
-      where: this.scopeWhere(input.actorDomain, input.tenantId, {
-        archiveId: input.archiveId,
-        status: 'STAGED',
-      }),
-      orderBy: { id: 'asc' },
-    });
-    const target = this.restoreTarget(repository, manifest.logType, input.actorDomain);
-    let mergedCount = 0;
-    for (const stage of stages) {
-      const payload = this.restorePayload(stage.payload, input.actorDomain, input.tenantId);
-      await target.upsert({
-        where: { eventId: stage.eventId },
-        create: payload,
-        update: {},
-      });
-      mergedCount += 1;
-    }
-    if (stages.length > 0) {
-      await repository.logArchiveRestoreStage.updateMany({
+    return repository.runLogRestoreTransaction(async (transaction: any) => {
+      const stages = await transaction.logArchiveRestoreStage.findMany({
         where: this.scopeWhere(input.actorDomain, input.tenantId, {
           archiveId: input.archiveId,
           status: 'STAGED',
         }),
-        data: {
-          status: 'MERGED',
-          mergedByUserId: input.adminUserId,
-          mergeReason: reason,
-          mergedAt: new Date(),
-        },
+        orderBy: { id: 'asc' },
       });
-    }
-    return { archiveId: input.archiveId, mergedCount };
+      const target = this.restoreTarget(transaction, manifest.logType, input.actorDomain);
+      for (const stage of stages) {
+        const payload = this.restorePayload(stage.payload, input.actorDomain, input.tenantId);
+        await target.upsert({
+          where: { eventId: stage.eventId },
+          create: payload,
+          update: {},
+        });
+      }
+      if (stages.length > 0) {
+        await transaction.logArchiveRestoreStage.updateMany({
+          where: this.scopeWhere(input.actorDomain, input.tenantId, {
+            archiveId: input.archiveId,
+            status: 'STAGED',
+          }),
+          data: {
+            status: 'MERGED',
+            mergedByUserId: input.adminUserId,
+            mergeReason: reason,
+            mergedAt: new Date(),
+          },
+        });
+      }
+      return { archiveId: input.archiveId, mergedCount: stages.length };
+    });
   }
 
   private async verifyStoredArchive(

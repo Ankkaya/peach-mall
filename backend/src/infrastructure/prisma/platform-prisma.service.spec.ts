@@ -18,6 +18,9 @@ describe('PlatformPrismaService', () => {
       systemSetting: {},
       tenantSubscription: {},
       auditOutbox: { create: jest.fn() },
+      platformOperationLog: { upsert: jest.fn() },
+      platformLoginLog: { upsert: jest.fn() },
+      logArchiveRestoreStage: { findMany: jest.fn(), updateMany: jest.fn() },
     };
     const prisma = {
       platformUser: { findFirst: jest.fn() },
@@ -49,6 +52,17 @@ describe('PlatformPrismaService', () => {
     expect((service as unknown as Record<string, unknown>).tenant).toBeUndefined();
     expect((service as unknown as Record<string, unknown>).user).toBeUndefined();
     expect((service as unknown as Record<string, unknown>).$queryRaw).toBeUndefined();
+  });
+
+  it('exposes only platform semantic logs and staging in restore transactions', async () => {
+    const { service, transactionClient } = createService();
+    await service.runLogRestoreTransaction(async (tx) => {
+      expect(tx.platformOperationLog).toBe(transactionClient.platformOperationLog);
+      expect(tx.platformLoginLog).toBe(transactionClient.platformLoginLog);
+      expect(tx.logArchiveRestoreStage).toBe(transactionClient.logArchiveRestoreStage);
+      expect((tx as any).platformUser).toBeUndefined();
+      expect((tx as any).$queryRaw).toBeUndefined();
+    });
   });
 
   it.each([

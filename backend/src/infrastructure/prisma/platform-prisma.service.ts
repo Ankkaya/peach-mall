@@ -55,6 +55,11 @@ export type PlatformTransactionClient = Pick<
   'platformUser' | 'auditOutbox'
 >;
 
+export type PlatformLogRestoreTransactionClient = Pick<
+  Prisma.TransactionClient,
+  'platformOperationLog' | 'platformLoginLog' | 'logArchiveRestoreStage'
+>;
+
 export type PlatformTenantBypassClient = PlatformTenantBypassTransactionClient & {
   $transaction<T>(
     callback: (client: PlatformAuditedTenantBypassTransactionClient) => Promise<T>,
@@ -151,6 +156,16 @@ export class PlatformPrismaService {
     return this.prisma.$transaction((transaction) => callback({
       platformUser: transaction.platformUser,
       auditOutbox: transaction.auditOutbox,
+    }));
+  }
+
+  runLogRestoreTransaction<T>(
+    callback: (client: PlatformLogRestoreTransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction((transaction) => callback({
+      platformOperationLog: transaction.platformOperationLog,
+      platformLoginLog: transaction.platformLoginLog,
+      logArchiveRestoreStage: transaction.logArchiveRestoreStage,
     }));
   }
 

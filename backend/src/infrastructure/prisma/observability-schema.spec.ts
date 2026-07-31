@@ -39,6 +39,13 @@ describe('observability persistence schema', () => {
     ),
     'utf8',
   );
+  const hardeningMigration = readFileSync(
+    join(
+      process.cwd(),
+      'prisma/migrations/20260731030000_harden_log_archive_workflows/migration.sql',
+    ),
+    'utf8',
+  );
 
   it('declares the stable workflow enums and every approved model', () => {
     for (const enumName of [
@@ -132,6 +139,21 @@ describe('observability persistence schema', () => {
     expect(taskNineMigration).toContain('INSERT INTO "ApiAccessLog" SELECT * FROM %I');
   });
 
+  it('backfills every legacy semantic log event id before enforcing non-null defaults', () => {
+    for (const modelName of ['OperationLog', 'LoginLog', 'PlatformOperationLog']) {
+      expect(schema).toMatch(
+        new RegExp(`model\\s+${modelName}\\s*\\{[\\s\\S]*?eventId\\s+String\\s+@unique\\s+@default\\(uuid\\(\\)\\)`),
+      );
+      expect(hardeningMigration).toContain(`UPDATE "${modelName}"`);
+      expect(hardeningMigration.indexOf(`UPDATE "${modelName}"`))
+        .toBeLessThan(hardeningMigration.indexOf(`ALTER TABLE "${modelName}"`));
+      expect(hardeningMigration).toContain('ALTER COLUMN "eventId" SET NOT NULL');
+    }
+    expect(hardeningMigration).toMatch(/legacy:operation:/);
+    expect(hardeningMigration).toMatch(/legacy:login:/);
+    expect(hardeningMigration).toMatch(/legacy:platform-operation:/);
+  });
+
   it('uses a partition-compatible API access identity in Prisma and SQL', () => {
     expect(schema).toMatch(
       /model\s+ApiAccessLog\s*\{[\s\S]*?@@id\(\[id, createdAt\]\)[\s\S]*?\}/,
@@ -144,7 +166,7 @@ describe('observability persistence schema', () => {
     expect(migration).toMatch(/DEFAULT/);
   });
 
-  it('adds nullable idempotency keys without invalidating old log rows', () => {
+  it('originally adds nullable idempotency keys before the hardening backfill', () => {
     for (const table of ['OperationLog', 'LoginLog', 'PlatformOperationLog']) {
       const alterBlock = migration.match(
         new RegExp(`ALTER TABLE "${table}"([\\s\\S]*?);`),
@@ -154,8 +176,8 @@ describe('observability persistence schema', () => {
       expect(migration).toMatch(
         new RegExp(`CREATE UNIQUE INDEX "${table}_eventId_key"[\\s\\S]*?"eventId"`),
       );
-      expect(schema).toMatch(
-        new RegExp(`model\\s+${table}\\s*\\{[\\s\\S]*?eventId\\s+String\\?\\s+@unique`),
+      expect(migration).toMatch(
+        new RegExp(`ALTER TABLE "${table}"[\\s\\S]*?ADD COLUMN "eventId" TEXT`),
       );
     }
   });

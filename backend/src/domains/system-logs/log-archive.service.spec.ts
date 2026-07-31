@@ -33,19 +33,21 @@ describe('LogArchiveService', () => {
         return row ?? null;
       }),
     };
-    const tenantPrisma = {
+    const tenantPrisma: any = {
       requireTenantId: jest.fn().mockReturnValue(7),
       withTenantData: jest.fn((data) => ({ ...data, tenantId: 7 })),
       withTenantWhere: jest.fn((where) => ({ ...where, tenantId: 7 })),
       logArchiveManifest: manifestDelegate,
       logArchiveRestoreStage: {
         createMany: jest.fn(async ({ data }) => {
+          let count = 0;
           for (const row of data) {
             if (!stages.some((item) => item.archiveId === row.archiveId && item.eventId === row.eventId)) {
               stages.push({ id: stages.length + 1, ...row });
+              count += 1;
             }
           }
-          return { count: data.length };
+          return { count };
         }),
         findMany: jest.fn(async ({ where }) => stages.filter((row) =>
           row.archiveId === where.archiveId && row.status === where.status)),
@@ -58,7 +60,12 @@ describe('LogArchiveService', () => {
       operationLog: { upsert: jest.fn() },
       loginLog: { upsert: jest.fn() },
     };
-    const platformPrisma = { logArchiveManifest: manifestDelegate };
+    tenantPrisma.runLogRestoreTransaction = jest.fn(async (callback) => callback({
+      operationLog: tenantPrisma.operationLog,
+      loginLog: tenantPrisma.loginLog,
+      logArchiveRestoreStage: tenantPrisma.logArchiveRestoreStage,
+    }));
+    const platformPrisma: any = { logArchiveManifest: manifestDelegate };
     const minio = {
       uploadObservabilityStream: jest.fn(async (_key, stream: Readable) => {
         if (overrides.uploadError) throw overrides.uploadError;
@@ -190,5 +197,57 @@ describe('LogArchiveService', () => {
       archiveId: manifest.archiveId, actorDomain: 'TENANT', tenantId: 7,
       adminUserId: 9, reason: '管理员再次确认这是幂等重复恢复请求',
     })).resolves.toEqual({ archiveId: manifest.archiveId, mergedCount: 0 });
+  });
+
+  it('returns the actual createMany count when repeated staging skips duplicate rows', async () => {
+    const { service } = setup();
+    const manifest = await service.createVerifiedArchive({
+      actorDomain: 'TENANT', tenantId: 7, logType: 'operation',
+      rangeStart: new Date('2026-01-01'), rangeEnd: new Date('2026-02-01'), rows: ROWS,
+    });
+    await expect(service.stageRestore({
+      archiveId: manifest.archiveId, actorDomain: 'TENANT', tenantId: 7, adminUserId: 9,
+    })).resolves.toEqual({ archiveId: manifest.archiveId, stagedCount: 3 });
+    await expect(service.stageRestore({
+      archiveId: manifest.archiveId, actorDomain: 'TENANT', tenantId: 7, adminUserId: 9,
+    })).resolves.toEqual({ archiveId: manifest.archiveId, stagedCount: 0 });
+  });
+
+  it('rolls back all restored production rows and stage states when a middle upsert fails', async () => {
+    const { service, tenantPrisma, stages } = setup();
+    const production = new Map<string, unknown>();
+    tenantPrisma.operationLog.upsert.mockImplementation(async ({ where, create }) => {
+      if (where.eventId === 'e-2') throw new Error('middle insert failed');
+      production.set(where.eventId, create);
+    });
+    tenantPrisma.runLogRestoreTransaction.mockImplementation(async (callback) => {
+      const productionSnapshot = new Map(production);
+      const stageSnapshot = stages.map((row) => ({ ...row }));
+      try {
+        return await callback({
+          operationLog: tenantPrisma.operationLog,
+          loginLog: tenantPrisma.loginLog,
+          logArchiveRestoreStage: tenantPrisma.logArchiveRestoreStage,
+        });
+      } catch (error) {
+        production.clear();
+        for (const [key, value] of productionSnapshot) production.set(key, value);
+        stages.splice(0, stages.length, ...stageSnapshot);
+        throw error;
+      }
+    });
+    const manifest = await service.createVerifiedArchive({
+      actorDomain: 'TENANT', tenantId: 7, logType: 'operation',
+      rangeStart: new Date('2026-01-01'), rangeEnd: new Date('2026-02-01'), rows: ROWS,
+    });
+    await service.stageRestore({
+      archiveId: manifest.archiveId, actorDomain: 'TENANT', tenantId: 7, adminUserId: 9,
+    });
+    await expect(service.mergeRestore({
+      archiveId: manifest.archiveId, actorDomain: 'TENANT', tenantId: 7,
+      adminUserId: 9, reason: '管理员确认执行事务性日志恢复',
+    })).rejects.toThrow('middle insert failed');
+    expect(production.size).toBe(0);
+    expect(stages.every((row) => row.status === 'STAGED')).toBe(true);
   });
 });

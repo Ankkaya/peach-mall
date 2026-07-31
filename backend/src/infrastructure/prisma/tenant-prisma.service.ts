@@ -24,6 +24,11 @@ export type TenantPrismaTransactionClient = Pick<
   'user' | 'role' | 'tenantMenuGrant' | 'roleMenuGrant' | 'auditOutbox'
 >;
 
+export type TenantLogRestoreTransactionClient = Pick<
+  TenantPrismaClient,
+  'operationLog' | 'loginLog' | 'logArchiveRestoreStage'
+>;
+
 @Injectable()
 export class TenantPrismaService {
   private readonly client: TenantPrismaClient;
@@ -141,6 +146,23 @@ export class TenantPrismaService {
         throw new BadRequestException('租户事务上下文发生变化');
       }
       return callback(transaction as TenantPrismaTransactionClient);
+    });
+  }
+
+  async runLogRestoreTransaction<T>(
+    callback: (client: TenantLogRestoreTransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const tenantId = this.requireTenantId();
+    return this.client.$transaction(async (transaction) => {
+      if (this.requireTenantId() !== tenantId) {
+        throw new BadRequestException('租户日志恢复事务上下文发生变化');
+      }
+      const scoped = transaction as TenantLogRestoreTransactionClient;
+      return callback({
+        operationLog: scoped.operationLog,
+        loginLog: scoped.loginLog,
+        logArchiveRestoreStage: scoped.logArchiveRestoreStage,
+      });
     });
   }
 

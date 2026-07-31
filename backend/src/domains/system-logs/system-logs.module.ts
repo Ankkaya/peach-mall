@@ -19,10 +19,16 @@ import { LogExportService } from './log-export.service';
 import { ApiAccessPartitionService } from './api-access-partition.service';
 import { LogRetentionService } from './log-retention.service';
 import { LogRetentionScheduler } from './log-retention.scheduler';
+import { LogExportDownloadController } from './log-export-download.controller';
 
 @Module({
   imports: [PrismaModule, MinioModule],
-  controllers: [SystemLogsController, FrontendErrorController, GrafanaWebhookController],
+  controllers: [
+    SystemLogsController,
+    FrontendErrorController,
+    GrafanaWebhookController,
+    LogExportDownloadController,
+  ],
   providers: [
     SystemLogsService,
     LoginSecurityLogService,

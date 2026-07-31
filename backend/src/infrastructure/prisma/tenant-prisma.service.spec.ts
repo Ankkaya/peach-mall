@@ -163,4 +163,27 @@ describe('TenantPrismaService', () => {
     expect(scopedClient.$transaction).toHaveBeenCalledTimes(1);
     expect(tenantContext.requireTenantId).toHaveBeenCalledTimes(2);
   });
+
+  it('exposes only semantic log and staging delegates to the restore transaction callback', async () => {
+    const transaction = {
+      operationLog: { upsert: jest.fn() },
+      loginLog: { upsert: jest.fn() },
+      logArchiveRestoreStage: { findMany: jest.fn(), updateMany: jest.fn() },
+      user: { findMany: jest.fn() },
+      $queryRaw: jest.fn(),
+    };
+    const scopedClient = { $transaction: jest.fn((callback) => callback(transaction)) };
+    const service = new TenantPrismaService(
+      { $extends: jest.fn(() => scopedClient) } as never,
+      { requireTenantId: jest.fn(() => 5) } as never,
+      { validate: jest.fn() } as never,
+    );
+    await service.runLogRestoreTransaction(async (tx) => {
+      expect(tx.operationLog).toBe(transaction.operationLog);
+      expect(tx.loginLog).toBe(transaction.loginLog);
+      expect(tx.logArchiveRestoreStage).toBe(transaction.logArchiveRestoreStage);
+      expect((tx as any).user).toBeUndefined();
+      expect((tx as any).$queryRaw).toBeUndefined();
+    });
+  });
 });
