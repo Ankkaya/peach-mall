@@ -18,7 +18,7 @@ export interface DataTablePagination {
   showSizePicker: boolean
 }
 
-export type QueryFieldType = 'input' | 'select' | 'number' | 'date' | 'date-range'
+export type QueryFieldType = 'input' | 'select' | 'number' | 'date' | 'date-range' | 'date-time-range'
 
 export interface TableQueryField<Q extends Record<string, unknown>> {
   key: Extract<keyof Q, string>

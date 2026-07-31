@@ -1,12 +1,23 @@
 <template>
   <PageContainer class="system-upload-records-view">
     <BaseTable :result="table" :query-fields="queryFields" />
+    <LogDetailDrawer
+      v-model:show="correlationVisible"
+      title="上传请求关联"
+      :sections="correlationSections"
+    >
+      <CorrelationLinks
+        v-if="correlationRecord"
+        :request-id="correlationRecord.requestId"
+        :trace-id="correlationRecord.traceId"
+      />
+    </LogDetailDrawer>
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { h } from 'vue'
-import { NButton, NImage, NTag, useMessage } from 'naive-ui'
+import { computed, h, ref } from 'vue'
+import { NButton, NImage, NSpace, NTag, useMessage } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import { getUploadRecords, type UploadRecord } from '@/api/upload-records'
 import BaseTable from '@/components/base/table/index.vue'
@@ -14,6 +25,8 @@ import PageContainer from '@/components/common/PageContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import type { TableHookResult, TableQueryField } from '@/types/table'
 import { createActionColumn, createIndexColumn } from '@/utils/table'
+import CorrelationLinks from '@/views/system/logs/components/CorrelationLinks.vue'
+import LogDetailDrawer, { type LogDetailSection } from '@/views/system/logs/components/LogDetailDrawer.vue'
 
 type UploadRecordQuery = {
   module: string
@@ -23,6 +36,18 @@ type UploadRecordQuery = {
 }
 
 const message = useMessage()
+const correlationVisible = ref(false)
+const correlationRecord = ref<UploadRecord | null>(null)
+const correlationSections = computed<LogDetailSection[]>(() => correlationRecord.value ? [{
+  title: '上传元数据',
+  content: {
+    id: correlationRecord.value.id,
+    originalName: correlationRecord.value.originalName,
+    module: correlationRecord.value.module,
+    refId: correlationRecord.value.refId,
+    createdAt: correlationRecord.value.createdAt,
+  },
+}] : [])
 const statusOptions = [
   { label: '正常', value: 'ACTIVE' },
   { label: '已删除', value: 'DELETED' },
@@ -40,7 +65,8 @@ const queryFields: TableQueryField<UploadRecordQuery>[] = [
   { key: 'status', label: '状态', type: 'select', options: statusOptions, placeholder: '全部状态' },
 ]
 
-function formatFileSize(size: number): string {
+function formatFileSize(size: number | null): string {
+  if (size === null) return '-'
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(2)} KB`
   if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(2)} MB`
@@ -52,8 +78,8 @@ function formatDateTime(value?: string | null) {
   return new Date(value).toLocaleString('zh-CN', { hour12: false })
 }
 
-function isImage(mimeType: string) {
-  return Boolean(mimeType) && mimeType.startsWith('image/')
+function isImage(mimeType: string | null) {
+  return typeof mimeType === 'string' && mimeType.startsWith('image/')
 }
 
 let table!: TableHookResult<UploadRecord, UploadRecordQuery>
@@ -78,23 +104,28 @@ const columns: DataTableColumns<UploadRecord> = [
   { title: '关联类型', key: 'refType', width: 120, render: row => row.refType || '-' },
   { title: 'MIME类型', key: 'mimeType', width: 150, render: row => row.mimeType || '-' },
   { title: '大小', key: 'size', width: 100, render: row => formatFileSize(row.size) },
+  { title: 'requestId', key: 'requestId', width: 180, ellipsis: { tooltip: true }, render: row => row.requestId || '-' },
+  { title: 'traceId', key: 'traceId', width: 180, ellipsis: { tooltip: true }, render: row => row.traceId || '-' },
   {
     title: '状态', key: 'status', width: 100,
     render: row => h(NTag, { type: row.status === 'ACTIVE' ? 'success' : 'error', size: 'small' }, {
-      default: () => row.status === 'ACTIVE' ? '正常' : '已删除',
+      default: () => row.status === 'ACTIVE' ? '正常' : row.status === 'DELETED' ? '已删除' : row.status || '-',
     }),
   },
   { title: '上传时间', key: 'createdAt', width: 180, render: row => formatDateTime(row.createdAt) },
   createActionColumn<UploadRecord>({
     title: '操作', key: 'actions',
-    render: row => h(NButton, {
-      text: true,
-      type: 'primary',
-      size: 'small',
-      disabled: !row.url,
-      onClick: () => row.url && window.open(row.url, '_blank'),
-    }, { default: () => '下载' }),
-  }, 1),
+    render: row => h(NSpace, { size: 8 }, { default: () => [
+      h(NButton, {
+        tag: 'a', href: row.url || undefined, target: '_blank', rel: 'noopener noreferrer',
+        text: true, type: 'primary', size: 'small', disabled: !row.url,
+      }, { default: () => '下载' }),
+      h(NButton, {
+        text: true, type: 'primary', size: 'small', disabled: !row.requestId && !row.traceId,
+        onClick: () => { correlationRecord.value = row; correlationVisible.value = true },
+      }, { default: () => '关联' }),
+    ] }),
+  }, 2),
 ]
 
 table = useTable<UploadRecord, UploadRecordQuery>({

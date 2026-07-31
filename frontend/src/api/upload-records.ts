@@ -3,15 +3,20 @@ import request from './request';
 export interface UploadRecord {
   id: number;
   userId: number | null;
+  username: string | null;
   originalName: string;
-  objectKey: string;
-  url: string;
-  mimeType: string;
-  size: number;
-  module: string;
+  storedName: string;
+  bucket: string | null;
+  objectKey: string | null;
+  url: string | null;
+  mimeType: string | null;
+  size: number | null;
+  module: string | null;
   refId: string | null;
   refType: string | null;
-  status: string;
+  status: string | null;
+  requestId: string | null;
+  traceId: string | null;
   createdAt: string;
 }
 

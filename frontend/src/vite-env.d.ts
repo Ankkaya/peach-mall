@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_APP_VERSION?: string
   readonly VITE_OBSERVABILITY_TENANT_APP_ID?: string
   readonly VITE_OBSERVABILITY_PLATFORM_APP_ID?: string
+  readonly VITE_GRAFANA_BASE_URL?: string
+  readonly VITE_GRAFANA_ALLOWED_ORIGINS?: string
 }
 
 interface ImportMeta {

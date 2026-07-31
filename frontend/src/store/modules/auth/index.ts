@@ -7,6 +7,7 @@ import router from '@/router'
 import { encryptPassword } from '@/utils/crypto'
 import { clearAuthTokens, getAccessToken, setAuthTokens } from '@/utils/auth-refresh'
 import { setTenantId } from '@/utils/tenant'
+import { hasSystemLogPermission } from '@/utils/system-log-permissions'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getAccessToken())
@@ -52,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (isAdmin.value) return true
 
     const permissions = Array.isArray(permission) ? permission : [permission]
-    return permissions.every(item => menuPermissions.value.has(item))
+    return permissions.every(item => hasSystemLogPermission(menuPermissions.value, item))
   }
 
   const canAccessMenuPath = (path: string) => {

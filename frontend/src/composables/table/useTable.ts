@@ -80,14 +80,13 @@ export function useTable<T, Q extends Record<string, unknown>>(
     loading.value = true
     error.value = null
 
-    const rawQuery = cloneValue(toRaw(query.value))
-    const serialized = options.serializeQuery ? options.serializeQuery(rawQuery) : compactQuery(rawQuery)
-    const requestQuery = {
-      ...serialized,
-      ...(mode === 'paged' ? { page: pagination.page, pageSize: pagination.pageSize } : {}),
-    } as TableQuery<Q>
-
     try {
+      const rawQuery = cloneValue(toRaw(query.value))
+      const serialized = options.serializeQuery ? options.serializeQuery(rawQuery) : compactQuery(rawQuery)
+      const requestQuery = {
+        ...serialized,
+        ...(mode === 'paged' ? { page: pagination.page, pageSize: pagination.pageSize } : {}),
+      } as TableQuery<Q>
       const response = await options.fetch(requestQuery)
       if (requestId !== latestRequest) return
 

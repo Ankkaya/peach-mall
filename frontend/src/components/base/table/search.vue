@@ -47,6 +47,7 @@ function getQueryComponent(type: TableQueryField<Q>['type']): Component {
     case 'number': return NInputNumber
     case 'date':
     case 'date-range': return NDatePicker
+    case 'date-time-range': return NDatePicker
     default: return NInput
   }
 }
@@ -59,6 +60,7 @@ function getQueryComponentProps(field: TableQueryField<Q>) {
     ...(field.type === 'select' ? { options: field.options ?? [] } : {}),
     ...(field.type === 'date' ? { type: 'date' } : {}),
     ...(field.type === 'date-range' ? { type: 'daterange' } : {}),
+    ...(field.type === 'date-time-range' ? { type: 'datetimerange', clearable: false } : {}),
   }
 }
 
