@@ -86,7 +86,7 @@ Run:
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/common/observability/request-context.middleware.spec.ts src/common/observability/sensitive-data-sanitizer.spec.ts src/common/observability/bounded-json.spec.ts
+pnpm exec jest --runInBand src/common/observability/request-context.middleware.spec.ts src/common/observability/sensitive-data-sanitizer.spec.ts src/common/observability/bounded-json.spec.ts
 ```
 
 Expected: FAIL because the observability files do not exist.
@@ -141,7 +141,7 @@ Run:
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/common/observability
+pnpm exec jest --runInBand src/common/observability
 pnpm build
 rg -n 'canary-password|canary-key|canary-token' dist && exit 1 || true
 ```
@@ -190,7 +190,7 @@ expect(await register.metrics()).not.toContain('requestId');
 
 - [ ] **Step 2: Run tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/common/observability/metrics.service.spec.ts src/common/observability/telemetry.config.spec.ts`.
+Run `cd backend && pnpm exec jest --runInBand src/common/observability/metrics.service.spec.ts src/common/observability/telemetry.config.spec.ts`.
 
 Expected: FAIL with missing telemetry and metrics modules.
 
@@ -221,7 +221,7 @@ Return Prometheus text from `/internal/metrics`, exclude it from access/audit in
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/common/observability
+pnpm exec jest --runInBand src/common/observability
 pnpm build
 ```
 
@@ -269,7 +269,7 @@ expect(tenantPrisma.withTenantData({ eventId: 'evt-1' })).toEqual(
 ```bash
 cd backend
 pnpm prisma validate
-pnpm test -- --runInBand src/infrastructure/prisma/observability-schema.spec.ts
+pnpm exec jest --runInBand src/infrastructure/prisma/observability-schema.spec.ts
 ```
 
 Expected: Jest FAIL because delegates/models are absent; current schema validation remains PASS.
@@ -298,7 +298,7 @@ The SQL migration creates `ApiAccessLog` as a PostgreSQL range-partitioned table
 cd backend
 pnpm prisma:generate
 pnpm prisma migrate deploy
-pnpm test -- --runInBand src/infrastructure/prisma/observability-schema.spec.ts src/infrastructure/prisma/tenant-isolation.integration.spec.ts
+pnpm exec jest --runInBand src/infrastructure/prisma/observability-schema.spec.ts src/infrastructure/prisma/tenant-isolation.integration.spec.ts
 ```
 
 Expected: schema, migration, isolation, and delegate tests PASS.
@@ -358,7 +358,7 @@ Also test Redis queue success, direct PostgreSQL fallback, Redis retention when 
 
 - [ ] **Step 2: Run focused tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/common/observability/audit src/common/interceptors/operation-log.interceptor.spec.ts`.
+Run `cd backend && pnpm exec jest --runInBand src/common/observability/audit src/common/interceptors/operation-log.interceptor.spec.ts`.
 
 Expected: FAIL because the semantic pipeline does not exist.
 
@@ -415,7 +415,7 @@ The interceptor builds a bounded event after success/error, reads `@Audit` metad
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/common/observability/audit src/common/interceptors/operation-log.interceptor.spec.ts
+pnpm exec jest --runInBand src/common/observability/audit src/common/interceptors/operation-log.interceptor.spec.ts
 pnpm build
 ```
 
@@ -458,7 +458,7 @@ For each critical flow, assert that a business update and outbox insertion share
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/domains/users src/domains/roles src/domains/platform-accounts src/domains/saas
+pnpm exec jest --runInBand src/domains/users src/domains/roles src/domains/platform-accounts src/domains/saas
 ```
 
 Expected: new assertions FAIL because services do not append outbox events.
@@ -475,7 +475,7 @@ Add assertions that outbox rejection leaves password hashes, role grants, tenant
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/domains/users src/domains/roles src/domains/platform-accounts src/domains/saas src/infrastructure/prisma
+pnpm exec jest --runInBand src/domains/users src/domains/roles src/domains/platform-accounts src/domains/saas src/infrastructure/prisma
 pnpm build
 ```
 
@@ -511,7 +511,7 @@ Cover tenant and platform login success/failure, logout, registration, refresh, 
 
 - [ ] **Step 2: Run tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/domains/auth src/domains/platform-auth src/domains/platform-logs`.
+Run `cd backend && pnpm exec jest --runInBand src/domains/auth src/domains/platform-auth src/domains/platform-logs`.
 
 Expected: logout/register/platform event assertions FAIL.
 
@@ -542,7 +542,7 @@ Write `PlatformLoginLog` through `PlatformPrismaService`, add platform success/f
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/domains/auth src/domains/platform-auth src/domains/platform-logs
+pnpm exec jest --runInBand src/domains/auth src/domains/platform-auth src/domains/platform-logs
 pnpm build
 ```
 
@@ -607,7 +607,7 @@ expect(savedError.exceptionStack).toContain('Error: boom');
 
 - [ ] **Step 3: Run tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/common/observability src/domains/system-logs`.
+Run `cd backend && pnpm exec jest --runInBand src/common/observability src/domains/system-logs`.
 
 Expected: new service/filter/interceptor tests FAIL.
 
@@ -647,7 +647,7 @@ Apply CORS/app-ID validation, 32 KiB body limit, per-IP/app rate limiting, sanit
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/common/observability src/domains/system-logs
+pnpm exec jest --runInBand src/common/observability src/domains/system-logs
 pnpm build
 ```
 
@@ -686,7 +686,7 @@ Cover operation, login, access, backend error, frontend error, job, alert, and a
 
 - [ ] **Step 2: Run tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/domains/system-logs src/domains/platform-logs`.
+Run `cd backend && pnpm exec jest --runInBand src/domains/system-logs src/domains/platform-logs`.
 
 Expected: FAIL for missing endpoints and permissions.
 
@@ -728,7 +728,7 @@ Seed all permission strings from design section 13. Existing `system:log:view` g
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/domains/system-logs src/domains/platform-logs
+pnpm exec jest --runInBand src/domains/system-logs src/domains/platform-logs
 pnpm prisma:seed
 pnpm prisma:seed
 pnpm build
@@ -770,7 +770,7 @@ Use a deterministic fixture of three sanitized audit rows. Assert gzip decompres
 
 - [ ] **Step 2: Run tests and verify failure**
 
-Run `cd backend && pnpm test -- --runInBand src/domains/system-logs/log-archive.service.spec.ts src/domains/system-logs/log-retention.service.spec.ts src/infrastructure/redis/redis.service.spec.ts`.
+Run `cd backend && pnpm exec jest --runInBand src/domains/system-logs/log-archive.service.spec.ts src/domains/system-logs/log-retention.service.spec.ts src/infrastructure/redis/redis.service.spec.ts`.
 
 Expected: FAIL because archive and owner-token lock APIs do not exist.
 
@@ -794,7 +794,7 @@ Restore only to a temporary staging table, verify manifest tenant/domain/count/h
 
 ```bash
 cd backend
-pnpm test -- --runInBand src/domains/system-logs src/infrastructure/minio src/infrastructure/redis
+pnpm exec jest --runInBand src/domains/system-logs src/infrastructure/minio src/infrastructure/redis
 pnpm build
 ```
 
@@ -1117,7 +1117,7 @@ Store only an allowlisted Grafana public base URL and stable dashboard UIDs in s
 ```bash
 node --test scripts/verify-grafana-assets.test.mjs scripts/verify-observability-config.test.mjs
 cd backend
-pnpm test -- --runInBand src/domains/system-settings src/domains/system-logs
+pnpm exec jest --runInBand src/domains/system-settings src/domains/system-logs
 ```
 
 - [ ] **Step 7: Commit**
@@ -1188,7 +1188,7 @@ pnpm run test:platform-permissions
 pnpm run test:platform-navigation
 pnpm run test:tenant-menu-grants
 pnpm run test:platform-date-range
-pnpm --dir backend test
+pnpm --dir backend exec jest --runInBand
 pnpm --dir backend build
 node --experimental-strip-types --test frontend/src/observability/privacy.test.mjs frontend/src/observability/error-summary.test.mjs frontend/src/utils/observability-links.test.mjs frontend/src/utils/log-query.test.mjs frontend/src/utils/platform-log-access.test.mjs
 pnpm --dir frontend exec vue-tsc --noEmit
