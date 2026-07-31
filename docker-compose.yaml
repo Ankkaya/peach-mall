@@ -103,6 +103,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
       INTERNAL_METRICS_TOKEN: ${INTERNAL_METRICS_TOKEN:-development-metrics-token-change-me-0001}
       GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:-development-webhook-token-change-me-0001}
+      LOG_EXPORT_DOWNLOAD_SECRET: ${LOG_EXPORT_DOWNLOAD_SECRET:-development-log-export-secret-change-me-0001}
     depends_on:
       db:
         condition: service_healthy

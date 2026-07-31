@@ -9,6 +9,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 const compose = () => read('docker-compose.yaml')
 const production = () => read('docker-compose.production.yaml')
+const staging = () => read('docker-compose.staging.yaml')
 
 test('pins the reviewed OSS observability images and keeps their ports internal', () => {
   const yaml = compose()
@@ -148,15 +149,21 @@ test('restricts Grafana and Faro routes without logging query strings', () => {
   assert.doesNotMatch(originMap, /default \$http_origin/)
 })
 
-test('production requires secrets and publishes neither MinIO nor telemetry ports', () => {
+test('production and staging inject every required observability secret', () => {
+  const base = compose()
   const yaml = production()
+  const stagingYaml = staging()
   assert.match(yaml, /MINIO_ROOT_USER: \$\{MINIO_ROOT_USER:\?/)
   assert.match(yaml, /MINIO_ROOT_PASSWORD: \$\{MINIO_ROOT_PASSWORD:\?/)
   assert.match(yaml.match(/^  minio:\n([\s\S]*?)(?=^  [a-z])/m)?.[1] ?? '', /ports: !override \[\]/)
 
-  for (const secret of ['GRAFANA_ADMIN_USER', 'GRAFANA_ADMIN_PASSWORD', 'INTERNAL_METRICS_TOKEN', 'GRAFANA_WEBHOOK_TOKEN', 'FARO_ALLOWED_ORIGINS']) {
+  for (const secret of ['GRAFANA_ADMIN_USER', 'GRAFANA_ADMIN_PASSWORD', 'INTERNAL_METRICS_TOKEN', 'GRAFANA_WEBHOOK_TOKEN', 'LOG_EXPORT_DOWNLOAD_SECRET', 'FARO_ALLOWED_ORIGINS']) {
     assert.match(yaml, new RegExp(`\\$\\{${secret}:\\?`))
+    assert.match(stagingYaml, new RegExp(`\\$\\{${secret}:\\?`))
   }
+  assert.match(base, /LOG_EXPORT_DOWNLOAD_SECRET: \$\{LOG_EXPORT_DOWNLOAD_SECRET:-/)
+  assert.match(yaml, /GF_SERVER_ROOT_URL: \$\{PUBLIC_BASE_URL:\?[^}]+\}\/grafana\//)
+  assert.match(stagingYaml, /GF_SERVER_ROOT_URL: \$\{PUBLIC_BASE_URL:\?[^}]+\}\/grafana\//)
 
   assert.match(yaml, /VITE_FARO_ENABLED: "true"/)
   assert.match(yaml, /VITE_FARO_URL: \/collect\/faro/)
