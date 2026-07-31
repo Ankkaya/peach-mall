@@ -1,4 +1,5 @@
 import '../load-env';
+import { telemetry } from './telemetry';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -168,6 +169,30 @@ async function bootstrap() {
   const port = process.env.PORT || 3001;
   await app.listen(port);
 
+  let shutdownStarted = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shutdownStarted) {
+      return;
+    }
+    shutdownStarted = true;
+    logger.log(`收到 ${signal}，正在优雅关闭应用`);
+
+    try {
+      await app.close();
+    } catch (error) {
+      logger.error('应用关闭失败', error);
+      process.exitCode = 1;
+    }
+    try {
+      await telemetry.shutdown();
+    } catch (error) {
+      logger.error('遥测关闭失败', error);
+      process.exitCode = 1;
+    }
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+
   logger.log('========================================');
   logger.log('✅ 应用程序启动成功！');
   logger.log('========================================');
@@ -179,4 +204,13 @@ async function bootstrap() {
   }
   logger.log('========================================');
 }
-bootstrap();
+void bootstrap().catch(async (error) => {
+  const logger = new Logger('Bootstrap');
+  logger.error('应用启动失败', error);
+  try {
+    await telemetry.shutdown();
+  } catch (shutdownError) {
+    logger.error('遥测关闭失败', shutdownError);
+  }
+  process.exitCode = 1;
+});
