@@ -2,6 +2,10 @@ import { Injectable, ConflictException, NotFoundException } from '@nestjs/common
 import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { IconAssetsService } from '@/infrastructure/icon-assets/icon-assets.service';
 import { QuotaService } from '@/domains/saas/quota.service';
+import { AuditEventFactory } from '@/common/observability/audit/audit-event.factory';
+import { AuditOutboxService } from '@/common/observability/audit/audit-outbox.service';
+import type { TenantPrismaTransactionClient } from '@/infrastructure/prisma/tenant-prisma.service';
+import { LogAction } from '@prisma/client';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserVo, UserWithRolesVo } from '@/users/vo';
@@ -13,6 +17,8 @@ export class UsersService {
     private prisma: TenantPrismaService,
     private readonly iconAssetsService: IconAssetsService,
     private readonly quotaService: QuotaService,
+    private readonly auditOutbox: AuditOutboxService,
+    private readonly auditEvents: AuditEventFactory,
   ) {}
 
   async create(createUserDto: CreateUserDto) {
@@ -109,79 +115,72 @@ export class UsersService {
 
   async update(id: number, updateUserDto: UpdateUserDto) {
     const tenantId = this.prisma.requireTenantId();
-    const existingUser = await this.prisma.user.findFirst({
-      where: this.prisma.withTenantWhere({
-        id,
-        deletedAt: null 
-      }),
-    });
-
-    if (!existingUser) {
-      throw new NotFoundException('用户不存在');
-    }
-
-    // 检查邮箱是否被其他用户使用（排除已删除的用户）
-    if (updateUserDto.email && updateUserDto.email !== existingUser.email) {
-      const duplicateEmail = await this.prisma.user.findFirst({
-        where: this.prisma.withTenantWhere({
-          email: updateUserDto.email,
-          deletedAt: null,
-          NOT: { id }
-        }),
-      });
-      if (duplicateEmail) {
-        throw new ConflictException('邮箱已被使用');
-      }
-    }
-
-    // 如果更新密码，需要加密
     const data: any = { ...updateUserDto };
     if (updateUserDto.password) {
       data.password = await bcrypt.hash(updateUserDto.password, 10);
     }
-
-    const user = await this.prisma.user.update({
-      where: this.prisma.withTenantWhere({ id }),
-      data,
-      include: {
-        roles: {
-          where: { tenantId, deletedAt: null },
-        },
-      },
+    return this.prisma.runInTransaction(async (tx) => {
+      const existingUser = await tx.user.findFirst({
+        where: { id, deletedAt: null },
+      });
+      if (!existingUser) {
+        throw new NotFoundException('用户不存在');
+      }
+      if (updateUserDto.email && updateUserDto.email !== existingUser.email) {
+        const duplicateEmail = await tx.user.findFirst({
+          where: { email: updateUserDto.email, deletedAt: null, NOT: { id } },
+        });
+        if (duplicateEmail) {
+          throw new ConflictException('邮箱已被使用');
+        }
+      }
+      const user = await tx.user.update({
+        where: { id },
+        data,
+        include: { roles: { where: { deletedAt: null } } },
+      });
+      const passwordReset = Boolean(updateUserDto.password);
+      await this.appendTenantAudit(tx, tenantId, {
+        semanticAction: passwordReset ? 'RESET_PASSWORD' : 'UPDATE_USER',
+        targetType: 'User',
+        targetId: id,
+        beforeValue: this.userAuditState(existingUser, passwordReset ? 'SET' : undefined),
+        afterValue: this.userAuditState(user, passwordReset ? 'RESET' : undefined),
+      });
+      return UserWithRolesVo.fromEntity(user);
     });
-
-    return UserWithRolesVo.fromEntity(user);
   }
 
   async resetPassword(id: number, password: string) {
     const tenantId = this.prisma.requireTenantId();
-    const existingUser = await this.prisma.user.findFirst({
-      where: this.prisma.withTenantWhere({
-        id,
-        deletedAt: null
-      }),
-      include: {
-        roles: true,
-      },
-    });
+    const passwordHash = await bcrypt.hash(password, 10);
+    return this.prisma.runInTransaction(async (tx) => {
+      const existingUser = await tx.user.findFirst({
+        where: { id, deletedAt: null },
+        include: { roles: { where: { deletedAt: null } } },
+      });
+      if (!existingUser) {
+        throw new NotFoundException('用户不存在');
+      }
 
-    if (!existingUser) {
-      throw new NotFoundException('用户不存在');
-    }
-
-    const user = await this.prisma.user.update({
-      where: this.prisma.withTenantWhere({ id }),
-      data: {
-        password: await bcrypt.hash(password, 10),
-      },
-      include: {
-        roles: {
-          where: { tenantId, deletedAt: null },
+      const user = await tx.user.update({
+        where: { id },
+        data: { password: passwordHash },
+        include: {
+          roles: { where: { deletedAt: null } },
         },
-      },
-    });
+      });
 
-    return UserWithRolesVo.fromEntity(user);
+      await this.appendTenantAudit(tx, tenantId, {
+        semanticAction: 'RESET_PASSWORD',
+        targetType: 'User',
+        targetId: id,
+        beforeValue: { id, passwordState: 'SET' },
+        afterValue: { id, passwordState: 'RESET' },
+      });
+
+      return UserWithRolesVo.fromEntity(user);
+    });
   }
 
   async remove(id: number) {
@@ -291,29 +290,35 @@ export class UsersService {
   // 为用户分配角色
   async assignRoles(userId: number, roleIds: number[]) {
     await this.assertNotTenantOwnerForRoleAssignment(userId);
-    const user = await this.prisma.user.findFirst({
-      where: this.prisma.withTenantWhere({
-        id: userId,
-        deletedAt: null 
-      }),
-    });
+    const tenantId = this.prisma.requireTenantId();
+    const uniqueRoleIds = Array.from(new Set(roleIds)).sort((a, b) => a - b);
+    return this.prisma.runInTransaction(async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        include: { roles: { where: { deletedAt: null }, select: { id: true } } },
+      });
+      if (!user) {
+        throw new NotFoundException('用户不存在');
+      }
 
-    if (!user) {
-      throw new NotFoundException('用户不存在');
-    }
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: {
+          roles: { set: uniqueRoleIds.map((id) => ({ id })) },
+        },
+        include: {
+          roles: { where: { deletedAt: null } },
+        },
+      });
 
-    return this.prisma.user.update({
-      where: this.prisma.withTenantWhere({ id: userId }),
-      data: {
-        roles: {
-          set: roleIds.map((id) => ({ id })),
-        },
-      },
-      include: {
-        roles: {
-          where: this.prisma.withTenantWhere({ deletedAt: null }),
-        },
-      },
+      await this.appendTenantAudit(tx, tenantId, {
+        semanticAction: 'ASSIGN_ROLES',
+        targetType: 'User',
+        targetId: userId,
+        beforeValue: { id: userId, roleIds: user.roles.map((role) => role.id).sort((a, b) => a - b) },
+        afterValue: { id: userId, roleIds: uniqueRoleIds },
+      });
+      return updated;
     });
   }
 
@@ -463,6 +468,49 @@ export class UsersService {
   ): Promise<T & { isTenantOwner: boolean }> {
     const ownerUserId = await this.prisma.getTenantOwnerId();
     return { ...user, isTenantOwner: user.id === ownerUserId };
+  }
+
+  private appendTenantAudit(
+    tx: TenantPrismaTransactionClient,
+    tenantId: number,
+    input: {
+      semanticAction: string;
+      targetType: string;
+      targetId: number;
+      beforeValue: unknown;
+      afterValue: unknown;
+    },
+  ) {
+    const event = this.auditEvents.create({
+      actorDomain: 'TENANT',
+      tenantId,
+      success: true,
+      params: { id: input.targetId },
+      beforeValue: input.beforeValue,
+      afterValue: input.afterValue,
+    }, {
+      module: 'users',
+      action: LogAction.UPDATE,
+      semanticAction: input.semanticAction,
+      targetType: input.targetType,
+      targetId: 'params.id',
+      captureDiff: true,
+      critical: true,
+      excludePaths: ['password'],
+    });
+    return this.auditOutbox.append(tx, event);
+  }
+
+  private userAuditState(user: any, passwordState?: 'SET' | 'RESET') {
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      isEnabled: user.isEnabled,
+      ...(passwordState ? { passwordState } : {}),
+    };
   }
 
 }

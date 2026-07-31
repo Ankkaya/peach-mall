@@ -8,23 +8,42 @@ import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.servi
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RoleVo, RoleWithMenusVo } from '@/roles/vo';
+import { AuditEventFactory } from '@/common/observability/audit/audit-event.factory';
+import { AuditOutboxService } from '@/common/observability/audit/audit-outbox.service';
+import type { TenantPrismaTransactionClient } from '@/infrastructure/prisma/tenant-prisma.service';
+import { LogAction } from '@prisma/client';
 
 @Injectable()
 export class RolesService {
-  constructor(private readonly prisma: TenantPrismaService) {}
+  constructor(
+    private readonly prisma: TenantPrismaService,
+    private readonly auditOutbox: AuditOutboxService,
+    private readonly auditEvents: AuditEventFactory,
+  ) {}
 
   async create(createRoleDto: CreateRoleDto) {
-    const existingRole = await this.prisma.role.findFirst({
-      where: { code: createRoleDto.code, deletedAt: null },
-    });
-    if (existingRole) throw new ConflictException('角色编码已存在');
-
     const { menuIds, ...roleData } = createRoleDto;
-    if (menuIds) await this.ensureTenantMenus(menuIds);
-    const role = await this.prisma.role.create({
-      data: this.prisma.withTenantData(roleData),
+    const tenantId = this.prisma.requireTenantId();
+    const uniqueMenuIds = this.uniqueIds(menuIds ?? []);
+    const role = await this.prisma.runInTransaction(async (tx) => {
+      const existingRole = await tx.role.findFirst({
+        where: { code: createRoleDto.code, deletedAt: null },
+      });
+      if (existingRole) throw new ConflictException('角色编码已存在');
+      if (menuIds) await this.ensureTenantMenusWithClient(tx, uniqueMenuIds);
+      const created = await tx.role.create({ data: { ...roleData, tenantId } });
+      if (menuIds) {
+        await this.replaceRoleMenuGrantsInTransaction(tx, tenantId, created.id, uniqueMenuIds);
+      }
+      await this.appendRoleAudit(tx, tenantId, {
+        semanticAction: 'CREATE_ROLE',
+        targetId: created.id,
+        beforeValue: undefined,
+        afterValue: { ...this.roleAuditState(created), systemMenuIds: uniqueMenuIds },
+        action: LogAction.CREATE,
+      });
+      return created;
     });
-    if (menuIds) await this.replaceRoleMenuGrants(role.id, menuIds);
     return RoleVo.fromEntity(role);
   }
 
@@ -57,22 +76,41 @@ export class RolesService {
   }
 
   async update(id: number, updateRoleDto: UpdateRoleDto) {
-    const existingRole = await this.prisma.role.findFirst({
-      where: { id, deletedAt: null },
-    });
-    if (!existingRole) throw new NotFoundException('角色不存在');
-
-    if (updateRoleDto.code && updateRoleDto.code !== existingRole.code) {
-      const duplicateRole = await this.prisma.role.findFirst({
-        where: { code: updateRoleDto.code, deletedAt: null, NOT: { id } },
-      });
-      if (duplicateRole) throw new ConflictException('角色编码已存在');
-    }
-
     const { menuIds, ...roleData } = updateRoleDto;
-    if (menuIds) await this.ensureTenantMenus(menuIds);
-    const role = await this.prisma.role.update({ where: { id }, data: roleData });
-    if (menuIds) await this.replaceRoleMenuGrants(id, menuIds);
+    const tenantId = this.prisma.requireTenantId();
+    const uniqueMenuIds = this.uniqueIds(menuIds ?? []);
+    const role = await this.prisma.runInTransaction(async (tx) => {
+      const existingRole = await tx.role.findFirst({ where: { id, deletedAt: null } });
+      if (!existingRole) throw new NotFoundException('角色不存在');
+      if (updateRoleDto.code && updateRoleDto.code !== existingRole.code) {
+        const duplicateRole = await tx.role.findFirst({
+          where: { code: updateRoleDto.code, deletedAt: null, NOT: { id } },
+        });
+        if (duplicateRole) throw new ConflictException('角色编码已存在');
+      }
+      if (menuIds) await this.ensureTenantMenusWithClient(tx, uniqueMenuIds);
+      const beforeGrants = menuIds
+        ? await tx.roleMenuGrant.findMany({ where: { roleId: id }, select: { systemMenuId: true } })
+        : [];
+      const updated = await tx.role.update({ where: { id }, data: roleData });
+      if (menuIds) {
+        await this.replaceRoleMenuGrantsInTransaction(tx, tenantId, id, uniqueMenuIds);
+      }
+      await this.appendRoleAudit(tx, tenantId, {
+        semanticAction: menuIds ? 'UPDATE_ROLE_GRANTS' : 'UPDATE_ROLE',
+        targetId: id,
+        beforeValue: {
+          ...this.roleAuditState(existingRole),
+          ...(menuIds ? { systemMenuIds: beforeGrants.map((grant) => grant.systemMenuId).sort((a, b) => a - b) } : {}),
+        },
+        afterValue: {
+          ...this.roleAuditState(updated),
+          ...(menuIds ? { systemMenuIds: uniqueMenuIds } : {}),
+        },
+        action: LogAction.UPDATE,
+      });
+      return updated;
+    });
     return RoleVo.fromEntity(role);
   }
 
@@ -135,10 +173,35 @@ export class RolesService {
   }
 
   async assignMenus(roleId: number, menuIds: number[]) {
-    const role = await this.prisma.role.findFirst({ where: { id: roleId, deletedAt: null } });
-    if (!role) throw new NotFoundException('角色不存在');
-    await this.ensureTenantMenus(menuIds);
-    await this.replaceRoleMenuGrants(roleId, menuIds);
+    const tenantId = this.prisma.requireTenantId();
+    const uniqueMenuIds = Array.from(new Set(menuIds)).sort((a, b) => a - b);
+    const role = await this.prisma.runInTransaction(async (tx) => {
+      const existing = await tx.role.findFirst({ where: { id: roleId, deletedAt: null } });
+      if (!existing) throw new NotFoundException('角色不存在');
+      await this.ensureTenantMenusWithClient(tx, uniqueMenuIds);
+      const beforeGrants = await tx.roleMenuGrant.findMany({
+        where: { roleId },
+        select: { systemMenuId: true },
+      });
+      await tx.roleMenuGrant.deleteMany({ where: { roleId } });
+      if (uniqueMenuIds.length > 0) {
+        await tx.roleMenuGrant.createMany({
+          data: uniqueMenuIds.map((systemMenuId) => ({ tenantId, roleId, systemMenuId })),
+          skipDuplicates: true,
+        });
+      }
+      await this.appendRoleAudit(tx, tenantId, {
+        semanticAction: 'UPDATE_ROLE_GRANTS',
+        targetId: roleId,
+        beforeValue: {
+          id: roleId,
+          systemMenuIds: beforeGrants.map((grant) => grant.systemMenuId).sort((a, b) => a - b),
+        },
+        afterValue: { id: roleId, systemMenuIds: uniqueMenuIds },
+        action: LogAction.UPDATE,
+      });
+      return existing;
+    });
     return RoleWithMenusVo.fromEntity({ ...role, menus: await this.loadRoleMenus(role) });
   }
 
@@ -163,22 +226,78 @@ export class RolesService {
     return grants.map((grant) => ({ ...grant.systemMenu, isTenantGranted: true }));
   }
 
-  private async replaceRoleMenuGrants(roleId: number, menuIds: number[]) {
-    await this.prisma.replaceRoleMenuGrants(roleId, menuIds);
-  }
-
-  private async ensureTenantMenus(menuIds: number[]) {
-    const uniqueIds = Array.from(new Set(menuIds));
-    if (uniqueIds.length === 0) return;
-    const grantedCount = await this.prisma.tenantMenuGrant.count({
+  private async ensureTenantMenusWithClient(
+    client: TenantPrismaTransactionClient,
+    menuIds: number[],
+  ) {
+    if (menuIds.length === 0) return;
+    const grantedCount = await client.tenantMenuGrant.count({
       where: {
-        systemMenuId: { in: uniqueIds },
+        systemMenuId: { in: menuIds },
         systemMenu: { is: { deletedAt: null, isEnabled: true } },
       },
     });
-    if (grantedCount !== uniqueIds.length) {
+    if (grantedCount !== menuIds.length) {
       throw new ForbiddenException('不能分配租户未开通的功能权限');
     }
+  }
+
+  private async replaceRoleMenuGrantsInTransaction(
+    tx: TenantPrismaTransactionClient,
+    tenantId: number,
+    roleId: number,
+    menuIds: number[],
+  ) {
+    await tx.roleMenuGrant.deleteMany({ where: { roleId } });
+    if (menuIds.length > 0) {
+      await tx.roleMenuGrant.createMany({
+        data: menuIds.map((systemMenuId) => ({ tenantId, roleId, systemMenuId })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  private appendRoleAudit(
+    tx: TenantPrismaTransactionClient,
+    tenantId: number,
+    input: {
+      semanticAction: string;
+      targetId: number;
+      beforeValue: unknown;
+      afterValue: unknown;
+      action: LogAction;
+    },
+  ) {
+    const event = this.auditEvents.create({
+      actorDomain: 'TENANT',
+      tenantId,
+      success: true,
+      params: { id: input.targetId },
+      beforeValue: input.beforeValue,
+      afterValue: input.afterValue,
+    }, {
+      module: 'roles',
+      action: input.action,
+      semanticAction: input.semanticAction,
+      targetType: 'Role',
+      targetId: 'params.id',
+      captureDiff: true,
+      critical: true,
+    });
+    return this.auditOutbox.append(tx, event);
+  }
+
+  private roleAuditState(role: any) {
+    return {
+      id: role.id,
+      code: role.code,
+      name: role.name,
+      description: role.description,
+    };
+  }
+
+  private uniqueIds(ids: number[]) {
+    return Array.from(new Set(ids)).sort((a, b) => a - b);
   }
 
   private buildTree(menus: any[]): any[] {

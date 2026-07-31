@@ -7,6 +7,8 @@ import { BatchIdsDto } from '@/common/dto/batch-ids.dto';
 import { CreateMenuDto } from '@/domains/menus/dto/create-menu.dto';
 import { UpdateMenuDto } from '@/domains/menus/dto/update-menu.dto';
 import { SaasMenusService } from './saas-menus.service';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 
 @ApiTags('平台接口/菜单管理')
 @Controller('platform/menus')
@@ -16,6 +18,7 @@ export class SaasMenusController {
   constructor(private readonly menusService: SaasMenusService) {}
 
   @Post()
+  @Audit({ module: 'system-menus', action: LogAction.CREATE, semanticAction: 'CREATE_SYSTEM_MENU', targetType: 'SystemMenu', targetId: 'result.id', captureDiff: true })
   @RequirePlatformPermissions('platform:menu:create')
   @ApiOperation({ summary: '创建系统菜单' })
   create(@Body() dto: CreateMenuDto) {
@@ -38,6 +41,7 @@ export class SaasMenusController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'system-menus', action: LogAction.UPDATE, semanticAction: 'UPDATE_SYSTEM_MENU', targetType: 'SystemMenu', targetId: 'params.id', captureDiff: true })
   @RequirePlatformPermissions('platform:menu:update')
   @ApiOperation({ summary: '更新系统菜单' })
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMenuDto) {
@@ -45,6 +49,7 @@ export class SaasMenusController {
   }
 
   @Delete('batch')
+  @Audit({ module: 'system-menus', action: LogAction.DELETE, semanticAction: 'DELETE_SYSTEM_MENUS', targetType: 'SystemMenu', captureDiff: true })
   @RequirePlatformPermissions('platform:menu:batch-delete')
   @ApiOperation({ summary: '批量删除系统菜单' })
   removeMany(@Body() dto: BatchIdsDto) {
@@ -52,6 +57,7 @@ export class SaasMenusController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'system-menus', action: LogAction.DELETE, semanticAction: 'DELETE_SYSTEM_MENU', targetType: 'SystemMenu', targetId: 'params.id', captureDiff: true })
   @RequirePlatformPermissions('platform:menu:delete')
   @ApiOperation({ summary: '删除系统菜单' })
   remove(@Param('id', ParseIntPipe) id: number) {

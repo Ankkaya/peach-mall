@@ -21,6 +21,8 @@ export class AuditEventFactory {
 
   create(input: AuditEventInput, metadata: AuditMetadata): AuditEnvelope {
     const context = this.requestContext.get();
+    const actorDomain = input.actorDomain || context?.actorDomain || 'ANONYMOUS';
+    const matchingContext = !input.actorDomain || input.actorDomain === context?.actorDomain;
     const before = metadata.captureDiff
       ? this.boundValue(input.beforeValue)
       : undefined;
@@ -42,10 +44,10 @@ export class AuditEventFactory {
 
     return {
       eventId: randomUUID(),
-      actorDomain: input.actorDomain || context?.actorDomain || 'ANONYMOUS',
-      tenantId: input.tenantId ?? context?.tenantId,
-      actorId: input.actorId ?? context?.userId,
-      username: input.username ?? context?.username,
+      actorDomain,
+      tenantId: actorDomain === 'TENANT' ? input.tenantId ?? context?.tenantId : undefined,
+      actorId: input.actorId ?? (matchingContext ? context?.userId : undefined),
+      username: input.username ?? (matchingContext ? context?.username : undefined),
       requestId: input.requestId || context?.requestId || randomUUID(),
       traceId: input.traceId || context?.traceId,
       module: metadata.module,

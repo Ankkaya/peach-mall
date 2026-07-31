@@ -9,6 +9,9 @@ import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { CreateTenantAdminDto } from './dto/create-tenant-admin.dto';
 import { UpdateTenantAdminDto } from './dto/update-tenant-admin.dto';
 import { ResetTenantAdminPasswordDto } from './dto/reset-tenant-admin-password.dto';
+import { ChangeTenantOwnerDto } from './dto/change-tenant-owner.dto';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 import { SaasTenantsService } from './saas-tenants.service';
 import { TenantAdminsService } from './tenant-admins.service';
 
@@ -44,6 +47,7 @@ export class SaasTenantsController {
   }
 
   @Post(':id/admins')
+  @Audit({ module: 'tenant-admins', action: LogAction.CREATE, semanticAction: 'TENANT_BYPASS', targetType: 'TenantAdmin', targetId: 'result.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePlatformPermissions('platform:tenant:admin:create')
   @ApiOperation({ summary: '创建租户管理员账号' })
   createAdmin(@Param('id') id: string, @Body() dto: CreateTenantAdminDto) {
@@ -51,6 +55,7 @@ export class SaasTenantsController {
   }
 
   @Patch(':id/admins/:userId')
+  @Audit({ module: 'tenant-admins', action: LogAction.UPDATE, semanticAction: 'TENANT_BYPASS', targetType: 'TenantAdmin', targetId: 'params.userId', captureDiff: true, critical: true })
   @RequirePlatformPermissions('platform:tenant:admin:update')
   @ApiOperation({ summary: '更新租户管理员账号' })
   updateAdmin(
@@ -62,6 +67,7 @@ export class SaasTenantsController {
   }
 
   @Patch(':id/admins/:userId/password')
+  @Audit({ module: 'tenant-admins', action: LogAction.UPDATE, semanticAction: 'TENANT_BYPASS', targetType: 'User', targetId: 'params.userId', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePlatformPermissions('platform:tenant:admin:reset-password')
   @ApiOperation({ summary: '重置租户管理员密码' })
   resetAdminPassword(
@@ -80,6 +86,7 @@ export class SaasTenantsController {
   }
 
   @Patch(':id/menus')
+  @Audit({ module: 'saas-tenants', action: LogAction.UPDATE, semanticAction: 'UPDATE_TENANT_MENU_GRANTS', targetType: 'Tenant', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePlatformPermissions('platform:tenant:permissions')
   @ApiOperation({ summary: '更新租户功能授权范围' })
   updateMenuGrants(@Param('id') id: string, @Body() dto: UpdateTenantMenuGrantsDto) {
@@ -94,6 +101,7 @@ export class SaasTenantsController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'saas-tenants', action: LogAction.UPDATE, semanticAction: 'UPDATE_TENANT', targetType: 'Tenant', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePlatformPermissions('platform:tenant:update')
   @ApiOperation({ summary: '更新租户' })
   update(@Param('id') id: string, @Body() dto: UpdateTenantDto) {
@@ -101,9 +109,18 @@ export class SaasTenantsController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'saas-tenants', action: LogAction.DELETE, semanticAction: 'UPDATE_TENANT_STATUS', targetType: 'Tenant', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePlatformPermissions('platform:tenant:delete')
   @ApiOperation({ summary: '删除租户' })
   remove(@Param('id') id: string) {
     return this.tenantsService.remove(+id);
+  }
+
+  @Patch(':id/owner')
+  @Audit({ module: 'saas-tenants', action: LogAction.UPDATE, semanticAction: 'CHANGE_TENANT_OWNER', targetType: 'Tenant', targetId: 'params.id', captureDiff: true, critical: true })
+  @RequirePlatformPermissions('platform:tenant:owner')
+  @ApiOperation({ summary: '变更租户所有者' })
+  changeOwner(@Param('id') id: string, @Body() dto: ChangeTenantOwnerDto) {
+    return this.tenantsService.changeOwner(+id, dto.ownerUserId);
   }
 }

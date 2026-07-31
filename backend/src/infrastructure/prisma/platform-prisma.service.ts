@@ -46,9 +46,18 @@ export type PlatformTenantBypassTransactionClient = Pick<
   BypassModelName
 >;
 
+export type PlatformAuditedTenantBypassTransactionClient =
+  PlatformTenantBypassTransactionClient &
+  Pick<Prisma.TransactionClient, 'auditOutbox'>;
+
+export type PlatformTransactionClient = Pick<
+  Prisma.TransactionClient,
+  'platformUser' | 'auditOutbox'
+>;
+
 export type PlatformTenantBypassClient = PlatformTenantBypassTransactionClient & {
   $transaction<T>(
-    callback: (client: PlatformTenantBypassTransactionClient) => Promise<T>,
+    callback: (client: PlatformAuditedTenantBypassTransactionClient) => Promise<T>,
   ): Promise<T>;
 };
 
@@ -126,6 +135,15 @@ export class PlatformPrismaService {
 
   get systemMenu() {
     return this.prisma.systemMenu;
+  }
+
+  runInTransaction<T>(
+    callback: (client: PlatformTransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction((transaction) => callback({
+      platformUser: transaction.platformUser,
+      auditOutbox: transaction.auditOutbox,
+    }));
   }
 
   async runWithTenantBypass<T>(
@@ -217,11 +235,14 @@ export class PlatformPrismaService {
     return {
       ...transactionClient,
       $transaction: <T>(
-        callback: (client: PlatformTenantBypassTransactionClient) => Promise<T>,
+        callback: (client: PlatformAuditedTenantBypassTransactionClient) => Promise<T>,
       ) => {
         this.assertActiveContext(context);
         return this.prisma.$transaction((transaction) =>
-          callback(this.createTransactionClient(transaction, context)),
+          callback({
+            ...this.createTransactionClient(transaction, context),
+            auditOutbox: transaction.auditOutbox,
+          }),
         );
       },
     };

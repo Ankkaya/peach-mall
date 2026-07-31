@@ -92,4 +92,8 @@ export interface AuditDeliveryResult {
   acceptedBy: 'redis' | 'postgresql';
 }
 
-export type AuditTransactionClient = Pick<Prisma.TransactionClient, 'auditOutbox'>;
+export type AuditTransactionClient = {
+  auditOutbox: {
+    create(args: Prisma.AuditOutboxCreateArgs): unknown;
+  };
+};

@@ -7,6 +7,8 @@ import { CreatePlatformAccountDto } from './dto/create-platform-account.dto';
 import { ResetPlatformAccountPasswordDto } from './dto/reset-platform-account-password.dto';
 import { UpdatePlatformAccountDto } from './dto/update-platform-account.dto';
 import { PlatformAccountsService } from './platform-accounts.service';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 
 @ApiTags('平台接口/平台账号管理')
 @Controller('platform/accounts')
@@ -23,6 +25,7 @@ export class PlatformAccountsController {
   }
 
   @Post()
+  @Audit({ module: 'platform-accounts', action: LogAction.CREATE, semanticAction: 'CREATE_PLATFORM_ACCOUNT', targetType: 'PlatformUser', targetId: 'result.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePlatformPermissions('platform:account:create')
   @ApiOperation({ summary: '创建平台账号' })
   create(@Request() req, @Body() dto: CreatePlatformAccountDto) {
@@ -30,6 +33,7 @@ export class PlatformAccountsController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'platform-accounts', action: LogAction.UPDATE, semanticAction: 'UPDATE_PLATFORM_ACCOUNT', targetType: 'PlatformUser', targetId: 'params.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePlatformPermissions('platform:account:update')
   @ApiOperation({ summary: '更新平台账号' })
   update(@Param('id') id: string, @Request() req, @Body() dto: UpdatePlatformAccountDto) {
@@ -37,6 +41,7 @@ export class PlatformAccountsController {
   }
 
   @Patch(':id/password')
+  @Audit({ module: 'platform-accounts', action: LogAction.UPDATE, semanticAction: 'RESET_PLATFORM_PASSWORD', targetType: 'PlatformUser', targetId: 'params.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePlatformPermissions('platform:account:reset-password')
   @ApiOperation({ summary: '重置平台账号密码' })
   resetPassword(
@@ -48,6 +53,7 @@ export class PlatformAccountsController {
   }
 
   @Delete(':id')
+  @Audit({ module: 'platform-accounts', action: LogAction.DELETE, semanticAction: 'DELETE_PLATFORM_ACCOUNT', targetType: 'PlatformUser', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePlatformPermissions('platform:account:delete')
   @ApiOperation({ summary: '删除平台账号' })
   remove(@Param('id') id: string, @Request() req) {

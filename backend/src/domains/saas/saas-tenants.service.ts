@@ -1,8 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   PlatformPrismaService,
+  type PlatformAuditedTenantBypassTransactionClient,
   type PlatformTenantBypassTransactionClient,
 } from '@/infrastructure/prisma/platform-prisma.service';
+import { AuditEventFactory } from '@/common/observability/audit/audit-event.factory';
+import { AuditOutboxService } from '@/common/observability/audit/audit-outbox.service';
+import { LogAction } from '@prisma/client';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantBootstrapService } from './tenant-bootstrap.service';
@@ -19,6 +23,8 @@ export class SaasTenantsService {
   constructor(
     private readonly prisma: PlatformPrismaService,
     private readonly tenantBootstrap: TenantBootstrapService,
+    private readonly auditOutbox: AuditOutboxService,
+    private readonly auditEvents: AuditEventFactory,
   ) {}
 
   create(dto: CreateTenantDto) {
@@ -99,8 +105,12 @@ export class SaasTenantsService {
         ['Tenant', 'TenantMenuGrant', 'RoleMenuGrant'],
       ),
       async (client) => {
-        await this.ensureTenantExists(client, id);
         return client.$transaction(async (tx) => {
+          await this.ensureTenantExists(tx, id);
+          const beforeGrants = await tx.tenantMenuGrant.findMany({
+            where: { tenantId: id },
+            select: { systemMenuId: true },
+          });
           await tx.roleMenuGrant.deleteMany({
             where: {
               tenantId: id,
@@ -123,6 +133,18 @@ export class SaasTenantsService {
               skipDuplicates: true,
             });
           }
+          await this.appendPlatformAudit(tx, {
+            semanticAction: 'UPDATE_TENANT_MENU_GRANTS',
+            targetId: id,
+            targetType: 'Tenant',
+            beforeValue: {
+              id,
+              systemMenuIds: beforeGrants
+                .map((grant) => grant.systemMenuId)
+                .sort((a, b) => a - b),
+            },
+            afterValue: { id, systemMenuIds: grantedMenuIds },
+          });
         });
       },
     );
@@ -140,22 +162,33 @@ export class SaasTenantsService {
         'TenantSubscription',
       ]),
       async (client) => {
-        const existing = await this.findTenant(client, id);
-        if (!existing) throw new NotFoundException('租户不存在');
-        return client.tenant.update({
-          where: { id },
-          data: {
-            ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-            ...(dto.isEnabled !== undefined ? {
-              isEnabled: dto.isEnabled,
-              status: dto.isEnabled ? 'ACTIVE' : 'DISABLED',
-            } : {}),
-            ...(dto.contactName !== undefined ? { contactName: dto.contactName?.trim() || null } : {}),
-            ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail?.trim() || null } : {}),
-            ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone?.trim() || null } : {}),
-            ...(dto.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
-          },
-          include: { subscription: { include: { plan: true } } },
+        return client.$transaction(async (tx) => {
+          const existing = await this.findTenant(tx, id);
+          if (!existing) throw new NotFoundException('租户不存在');
+          const updated = await tx.tenant.update({
+            where: { id },
+            data: {
+              ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+              ...(dto.isEnabled !== undefined ? {
+                isEnabled: dto.isEnabled,
+                status: dto.isEnabled ? 'ACTIVE' : 'DISABLED',
+              } : {}),
+              ...(dto.contactName !== undefined ? { contactName: dto.contactName?.trim() || null } : {}),
+              ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail?.trim() || null } : {}),
+              ...(dto.contactPhone !== undefined ? { contactPhone: dto.contactPhone?.trim() || null } : {}),
+              ...(dto.remark !== undefined ? { remark: dto.remark?.trim() || null } : {}),
+            },
+            include: { subscription: { include: { plan: true } } },
+          });
+          const statusChange = dto.isEnabled !== undefined;
+          await this.appendPlatformAudit(tx, {
+            semanticAction: statusChange ? 'UPDATE_TENANT_STATUS' : 'UPDATE_TENANT_PROFILE',
+            targetId: id,
+            targetType: 'Tenant',
+            beforeValue: this.tenantAuditState(existing),
+            afterValue: this.tenantAuditState(updated),
+          });
+          return updated;
         });
       },
     );
@@ -166,19 +199,69 @@ export class SaasTenantsService {
     await this.prisma.runWithTenantBypass(
       this.bypassMetadata('remove', 'Soft-delete a platform-managed tenant', ['Tenant']),
       async (client) => {
-        const existing = await this.findTenant(client, id);
-        if (!existing) throw new NotFoundException('租户不存在');
-        await client.tenant.update({
-          where: { id },
-          data: {
-            isEnabled: false,
-            status: 'DISABLED',
-            deletedAt: new Date(),
-          },
+        await client.$transaction(async (tx) => {
+          const existing = await this.findTenant(tx, id);
+          if (!existing) throw new NotFoundException('租户不存在');
+          const updated = await tx.tenant.update({
+            where: { id },
+            data: {
+              isEnabled: false,
+              status: 'DISABLED',
+              deletedAt: new Date(),
+            },
+          });
+          await this.appendPlatformAudit(tx, {
+            semanticAction: 'UPDATE_TENANT_STATUS',
+            targetId: id,
+            targetType: 'Tenant',
+            beforeValue: this.tenantAuditState(existing),
+            afterValue: this.tenantAuditState(updated),
+          });
         });
       },
     );
     return { id };
+  }
+
+  async changeOwner(id: number, ownerUserId: number) {
+    const tenant = await this.prisma.runWithTenantBypass(
+      this.bypassMetadata(
+        'changeOwner',
+        'Change the owner of a platform-managed tenant',
+        ['Tenant', 'User', 'Role'],
+      ),
+      (client) => client.$transaction(async (tx) => {
+        const existing = await this.findTenant(tx, id);
+        if (!existing) throw new NotFoundException('租户不存在');
+        const owner = await tx.user.findFirst({
+          where: {
+            id: ownerUserId,
+            tenantId: id,
+            deletedAt: null,
+            isEnabled: true,
+            roles: { some: { tenantId: id, code: 'admin', deletedAt: null } },
+          },
+          select: { id: true },
+        });
+        if (!owner) {
+          throw new NotFoundException('新的租户所有者必须是当前租户的启用管理员');
+        }
+        const updated = await tx.tenant.update({
+          where: { id },
+          data: { ownerUserId },
+          include: { subscription: { include: { plan: true } } },
+        });
+        await this.appendPlatformAudit(tx, {
+          semanticAction: 'CHANGE_TENANT_OWNER',
+          targetId: id,
+          targetType: 'Tenant',
+          beforeValue: { id, ownerUserId: existing.ownerUserId },
+          afterValue: { id, ownerUserId },
+        });
+        return updated;
+      }),
+    );
+    return toTenantVo(tenant);
   }
 
   private async ensureTenantExists(client: PlatformTenantBypassTransactionClient, id: number) {
@@ -200,6 +283,46 @@ export class SaasTenantsService {
 
   private bypassMetadata(method: string, reason: string, affectedModels: string[]) {
     return { caller: `SaasTenantsService.${method}`, reason, affectedModels };
+  }
+
+  private appendPlatformAudit(
+    tx: PlatformAuditedTenantBypassTransactionClient,
+    input: {
+      semanticAction: string;
+      targetId: number;
+      targetType: string;
+      beforeValue: unknown;
+      afterValue: unknown;
+    },
+  ) {
+    const event = this.auditEvents.create({
+      actorDomain: 'PLATFORM',
+      tenantId: undefined,
+      success: true,
+      params: { id: input.targetId },
+      beforeValue: input.beforeValue,
+      afterValue: input.afterValue,
+    }, {
+      module: 'saas-tenants',
+      action: LogAction.UPDATE,
+      semanticAction: input.semanticAction,
+      targetType: input.targetType,
+      targetId: 'params.id',
+      captureDiff: true,
+      critical: true,
+    });
+    return this.auditOutbox.append(tx, event);
+  }
+
+  private tenantAuditState(tenant: any) {
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      status: tenant.status,
+      isEnabled: tenant.isEnabled,
+      ownerUserId: tenant.ownerUserId,
+      deleted: Boolean(tenant.deletedAt),
+    };
   }
 
   private expandMenuIdsWithAncestors(

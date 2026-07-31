@@ -1,9 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   PlatformPrismaService,
+  type PlatformAuditedTenantBypassTransactionClient,
   type PlatformTenantBypassTransactionClient,
 } from '@/infrastructure/prisma/platform-prisma.service';
 import { RedisService } from '@/infrastructure/redis/redis.service';
+import { AuditEventFactory } from '@/common/observability/audit/audit-event.factory';
+import { AuditOutboxService } from '@/common/observability/audit/audit-outbox.service';
+import { LogAction } from '@prisma/client';
 import { CreateTenantAdminDto } from './dto/create-tenant-admin.dto';
 import { UpdateTenantAdminDto } from './dto/update-tenant-admin.dto';
 import * as bcrypt from 'bcrypt';
@@ -13,6 +17,8 @@ export class TenantAdminsService {
   constructor(
     private readonly prisma: PlatformPrismaService,
     private readonly redis: RedisService,
+    private readonly auditOutbox: AuditOutboxService,
+    private readonly auditEvents: AuditEventFactory,
   ) {}
 
   async findAll(tenantId: number) {
@@ -55,7 +61,7 @@ export class TenantAdminsService {
         });
         if (!adminRole) throw new ConflictException('租户管理员角色不存在');
 
-        return tx.user.create({
+        const created = await tx.user.create({
           data: {
             tenantId,
             username,
@@ -66,6 +72,9 @@ export class TenantAdminsService {
             roles: { connect: [{ id: adminRole.id }] },
           },
         });
+        await this.appendBypassAudit(tx, tenantId, created.id, 'CREATE_TENANT_ADMIN',
+          undefined, this.adminAuditState(created));
+        return created;
       }),
     );
     return this.toAdminVo(admin);
@@ -96,7 +105,7 @@ export class TenantAdminsService {
         if (email !== undefined && email !== existing.email) {
           await this.assertUnique(tx, tenantId, undefined, email, userId);
         }
-        return tx.user.update({
+        const updated = await tx.user.update({
           where: { id: userId },
           data: {
             ...(dto.name !== undefined ? { name: dto.name?.trim() || null } : {}),
@@ -104,6 +113,9 @@ export class TenantAdminsService {
             ...(dto.isEnabled !== undefined ? { isEnabled: dto.isEnabled } : {}),
           },
         });
+        await this.appendBypassAudit(tx, tenantId, userId, 'UPDATE_TENANT_ADMIN',
+          this.adminAuditState(existing), this.adminAuditState(updated));
+        return updated;
       }),
     );
 
@@ -116,14 +128,23 @@ export class TenantAdminsService {
   async resetPassword(tenantId: number, userId: number, password: string) {
     const admin = await this.prisma.runWithTenantBypass(
       this.metadata('resetPassword', 'Reset an administrator password for a tenant', tenantId),
-      async (client) => {
-        await this.ensureTenant(client, tenantId);
-        await this.findAdmin(client, tenantId, userId);
-        return client.user.update({
+      (client) => client.$transaction(async (tx) => {
+        await this.ensureTenant(tx, tenantId);
+        await this.findAdmin(tx, tenantId, userId);
+        const updated = await tx.user.update({
           where: { id: userId },
           data: { password: await bcrypt.hash(password, 10) },
         });
-      },
+        await this.appendBypassAudit(
+          tx,
+          tenantId,
+          userId,
+          'RESET_TENANT_ADMIN_PASSWORD',
+          { id: userId, tenantId, passwordState: 'SET' },
+          { id: userId, tenantId, passwordState: 'RESET' },
+        );
+        return updated;
+      }),
     );
     await this.redis.deleteUserTokens(tenantId, userId);
     return this.toAdminVo(admin);
@@ -192,6 +213,46 @@ export class TenantAdminsService {
       reason,
       affectedModels: ['Tenant', 'User', 'Role'],
       correlationId: `tenant-${tenantId}`,
+    };
+  }
+
+  private appendBypassAudit(
+    tx: PlatformAuditedTenantBypassTransactionClient,
+    tenantId: number,
+    userId: number,
+    operation: string,
+    beforeValue: unknown,
+    afterValue: unknown,
+  ) {
+    const event = this.auditEvents.create({
+      actorDomain: 'PLATFORM',
+      tenantId: undefined,
+      success: true,
+      params: { id: `${tenantId}:${userId}` },
+      beforeValue,
+      afterValue,
+      description: operation,
+    }, {
+      module: 'tenant-admins',
+      action: LogAction.UPDATE,
+      semanticAction: 'TENANT_BYPASS',
+      targetType: 'TenantAdmin',
+      targetId: 'params.id',
+      captureDiff: true,
+      critical: true,
+      excludePaths: ['password'],
+    });
+    return this.auditOutbox.append(tx, event);
+  }
+
+  private adminAuditState(admin: any) {
+    return {
+      id: admin.id,
+      tenantId: admin.tenantId,
+      username: admin.username,
+      name: admin.name,
+      email: admin.email,
+      isEnabled: admin.isEnabled,
     };
   }
 

@@ -13,6 +13,28 @@ describe('UsersService.update avatarUrl', () => {
   };
 
   function createService() {
+    const state = { password: 'old-hash', roleIds: [1] };
+    const tx = {
+      user: {
+        findFirst: jest.fn(),
+        update: jest.fn(async (args) => {
+          if (args.data.password) state.password = args.data.password;
+          if (args.data.roles?.set) state.roleIds = args.data.roles.set.map((role) => role.id);
+          return {
+            id: args.where.id,
+            username: 'admin',
+            email: args.data.email ?? null,
+            name: args.data.name ?? 'Operator',
+            avatarUrl: args.data.avatarUrl ?? null,
+            isEnabled: true,
+            createdAt: now,
+            updatedAt: now,
+            roles: args.data.roles?.set?.map(({ id }) => ({ ...role, id })) ?? [role],
+          };
+        }),
+      },
+      auditOutbox: { create: jest.fn() },
+    };
     const prisma = {
       requireTenantId: jest.fn().mockReturnValue(1),
       withTenantWhere: jest.fn((where = {}) => ({ ...where, tenantId: 1 })),
@@ -26,14 +48,31 @@ describe('UsersService.update avatarUrl', () => {
         updateMany: jest.fn(),
       },
       role: { findFirst: jest.fn() },
+      runInTransaction: jest.fn(async (callback) => {
+        const snapshot = structuredClone(state);
+        try {
+          return await callback(tx);
+        } catch (error) {
+          Object.assign(state, snapshot);
+          throw error;
+        }
+      }),
     };
     const quota = {
       assertCanCreateUser: jest.fn().mockResolvedValue(undefined),
     };
 
-    const service = new UsersService(prisma as any, {} as any, quota as any);
+    const outbox = { append: jest.fn().mockResolvedValue(undefined) };
+    const eventFactory = { create: jest.fn((input, metadata) => ({ ...input, ...metadata })) };
+    const service = new (UsersService as any)(
+      prisma,
+      {} as any,
+      quota,
+      outbox,
+      eventFactory,
+    ) as UsersService;
 
-    return { service, prisma, quota };
+    return { service, prisma, quota, tx, outbox, eventFactory, state };
   }
 
   it('persists avatarUrl when creating a user', async () => {
@@ -85,31 +124,20 @@ describe('UsersService.update avatarUrl', () => {
   });
 
   it('persists avatarUrl when updating a user profile', async () => {
-    const { service, prisma } = createService();
-    prisma.user.findFirst.mockResolvedValueOnce({
+    const { service, tx } = createService();
+    tx.user.findFirst.mockResolvedValueOnce({
       id: 1,
       email: 'old@example.com',
       deletedAt: null,
     });
-    prisma.user.update.mockResolvedValueOnce({
-      id: 1,
-      username: 'admin',
-      email: 'admin@example.com',
-      name: '管理员',
-      avatarUrl: 'http://example.com/avatar.png',
-      createdAt: now,
-      updatedAt: now,
-      roles: [role],
-    });
-
     const result = await service.update(1, {
       email: 'admin@example.com',
       name: '管理员',
       avatarUrl: 'http://example.com/avatar.png',
     });
 
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 1, tenantId: 1 },
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 1 },
       data: expect.objectContaining({
         email: 'admin@example.com',
         name: '管理员',
@@ -117,7 +145,7 @@ describe('UsersService.update avatarUrl', () => {
       }),
       include: {
         roles: {
-          where: { tenantId: 1, deletedAt: null },
+          where: { deletedAt: null },
         },
       },
     });
@@ -129,35 +157,24 @@ describe('UsersService.update avatarUrl', () => {
   });
 
   it('allows clearing avatarUrl with null', async () => {
-    const { service, prisma } = createService();
-    prisma.user.findFirst.mockResolvedValueOnce({
+    const { service, tx } = createService();
+    tx.user.findFirst.mockResolvedValueOnce({
       id: 1,
       email: 'admin@example.com',
       deletedAt: null,
     });
-    prisma.user.update.mockResolvedValueOnce({
-      id: 1,
-      username: 'admin',
-      email: 'admin@example.com',
-      name: '管理员',
-      avatarUrl: null,
-      createdAt: now,
-      updatedAt: now,
-      roles: [role],
-    });
-
     const result = await service.update(1, {
       avatarUrl: null,
     });
 
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 1, tenantId: 1 },
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: 1 },
       data: expect.objectContaining({
         avatarUrl: null,
       }),
       include: {
         roles: {
-          where: { tenantId: 1, deletedAt: null },
+          where: { deletedAt: null },
         },
       },
     });
@@ -191,5 +208,64 @@ describe('UsersService.update avatarUrl', () => {
     );
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('resets a password and appends RESET_PASSWORD in the same transaction without password material', async () => {
+    const { service, prisma, tx, outbox, eventFactory } = createService();
+    tx.user.findFirst.mockResolvedValue({ id: 7, username: 'operator', roles: [role] });
+
+    await service.resetPassword(7, 'new-secret-password');
+
+    expect(prisma.runInTransaction).toHaveBeenCalledTimes(1);
+    expect(outbox.append).toHaveBeenCalledWith(tx, expect.objectContaining({
+      semanticAction: 'RESET_PASSWORD',
+    }));
+    const factoryInput = eventFactory.create.mock.calls[0][0];
+    expect(JSON.stringify(factoryInput)).not.toContain('new-secret-password');
+    expect(JSON.stringify(factoryInput)).not.toContain('hashed-password');
+  });
+
+  it('rolls back a password reset when the critical outbox append fails', async () => {
+    const { service, tx, outbox, state } = createService();
+    tx.user.findFirst.mockResolvedValue({ id: 7, username: 'operator', roles: [role] });
+    outbox.append.mockRejectedValueOnce(new Error('outbox unavailable'));
+
+    await expect(service.resetPassword(7, 'new-secret-password')).rejects.toThrow(
+      'outbox unavailable',
+    );
+
+    expect(state.password).toBe('old-hash');
+  });
+
+  it('cannot bypass RESET_PASSWORD audit through the generic update method', async () => {
+    const { service, tx, outbox, eventFactory } = createService();
+    const passwordCanary = ['generic-update', 'password-canary'].join('-');
+    tx.user.findFirst.mockResolvedValue({ id: 7, username: 'operator', password: 'old-hash' });
+
+    await service.update(7, { password: passwordCanary });
+
+    expect(outbox.append).toHaveBeenCalledWith(tx, expect.objectContaining({
+      semanticAction: 'RESET_PASSWORD',
+    }));
+    const factoryInput = eventFactory.create.mock.calls[0][0];
+    expect(JSON.stringify(factoryInput)).not.toContain(passwordCanary);
+    expect(JSON.stringify(factoryInput)).not.toMatch(/\$2[aby]\$/);
+  });
+
+  it('assigns roles with an ASSIGN_ROLES outbox event scoped to the current tenant', async () => {
+    const { service, prisma, tx, outbox, eventFactory } = createService();
+    prisma.getTenantOwnerId.mockResolvedValue(null);
+    tx.user.findFirst.mockResolvedValue({ id: 7, username: 'operator', roles: [{ id: 1 }] });
+
+    await service.assignRoles(7, [2, 3]);
+
+    expect(outbox.append).toHaveBeenCalledWith(tx, expect.objectContaining({
+      semanticAction: 'ASSIGN_ROLES',
+      tenantId: 1,
+    }));
+    expect(eventFactory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 1 }),
+      expect.objectContaining({ semanticAction: 'ASSIGN_ROLES' }),
+    );
   });
 });

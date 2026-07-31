@@ -8,6 +8,7 @@ import {
 describe('PlatformPrismaService', () => {
   function createService() {
     const transactionClient = {
+      platformUser: { findFirst: jest.fn() },
       tenant: { findMany: jest.fn() },
       user: { findMany: jest.fn() },
       role: {},
@@ -16,6 +17,7 @@ describe('PlatformPrismaService', () => {
       dictionaryItem: {},
       systemSetting: {},
       tenantSubscription: {},
+      auditOutbox: { create: jest.fn() },
     };
     const prisma = {
       platformUser: { findFirst: jest.fn() },
@@ -213,8 +215,12 @@ describe('PlatformPrismaService', () => {
     await service.runWithTenantBypass(
       { caller: 'bootstrap', reason: 'Create tenant defaults', affectedModels: ['Tenant', 'User'] },
       async (client) => {
+        expect((client as unknown as Record<string, unknown>).auditOutbox).toBeUndefined();
         retainedClient = client;
-        await client.$transaction((transaction) => transaction.tenant.findMany());
+        await client.$transaction(async (transaction) => {
+          expect(transaction.auditOutbox).toBe(transactionClient.auditOutbox);
+          await transaction.tenant.findMany();
+        });
       },
     );
 
@@ -223,5 +229,16 @@ describe('PlatformPrismaService', () => {
     expect(() => retainedClient?.tenant.findMany()).toThrow(
       '租户绕过客户端只能在已审计回调内使用',
     );
+  });
+
+  it('exposes only platformUser and auditOutbox in a platform transaction callback', async () => {
+    const { service, transactionClient } = createService();
+
+    await service.runInTransaction(async (transaction) => {
+      expect(transaction.platformUser).toBe(transactionClient.platformUser);
+      expect(transaction.auditOutbox).toBe(transactionClient.auditOutbox);
+      expect((transaction as unknown as Record<string, unknown>).tenant).toBeUndefined();
+      expect((transaction as unknown as Record<string, unknown>).$queryRaw).toBeUndefined();
+    });
   });
 });

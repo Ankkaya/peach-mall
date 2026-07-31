@@ -134,4 +134,33 @@ describe('TenantPrismaService', () => {
       '请求租户与数据租户不一致',
     );
   });
+
+  it('runs tenant transactions through the scoped extension without exposing raw clients', async () => {
+    const transaction = {
+      user: { update: jest.fn() },
+      role: { findFirst: jest.fn() },
+      tenantMenuGrant: { count: jest.fn() },
+      roleMenuGrant: { deleteMany: jest.fn() },
+      auditOutbox: { create: jest.fn() },
+    };
+    const scopedClient = {
+      $transaction: jest.fn((callback) => callback(transaction)),
+    };
+    const tenantContext = { requireTenantId: jest.fn(() => 5) };
+    const service = new TenantPrismaService(
+      { $extends: jest.fn(() => scopedClient) } as never,
+      tenantContext as never,
+      { validate: jest.fn() } as never,
+    );
+
+    await service.runInTransaction(async (tx) => {
+      expect(tx).toBe(transaction);
+      expect((tx as unknown as Record<string, unknown>).tenant).toBeUndefined();
+      expect((tx as unknown as Record<string, unknown>).platformUser).toBeUndefined();
+      expect((tx as unknown as Record<string, unknown>).$queryRaw).toBeUndefined();
+    });
+
+    expect(scopedClient.$transaction).toHaveBeenCalledTimes(1);
+    expect(tenantContext.requireTenantId).toHaveBeenCalledTimes(2);
+  });
 });

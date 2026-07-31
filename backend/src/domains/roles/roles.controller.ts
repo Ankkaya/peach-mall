@@ -17,6 +17,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { BatchIdsDto } from '@/common/dto/batch-ids.dto';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 
 @ApiTags('后台接口/角色管理')
 @Controller('roles')
@@ -26,6 +28,7 @@ export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @Post()
+  @Audit({ module: 'roles', action: LogAction.CREATE, semanticAction: 'CREATE_ROLE', targetType: 'Role', targetId: 'result.id', captureDiff: true, critical: true })
   @RequirePermissions('system:role:create')
   @ApiOperation({ summary: '创建角色' })
   create(@Body() createRoleDto: CreateRoleDto) {
@@ -47,6 +50,7 @@ export class RolesController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'roles', action: LogAction.UPDATE, semanticAction: 'UPDATE_ROLE', targetType: 'Role', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePermissions('system:role:update')
   @ApiOperation({ summary: '更新角色' })
   update(@Param('id') id: string, @Body() updateRoleDto: UpdateRoleDto) {
@@ -77,6 +81,7 @@ export class RolesController {
   }
 
   @Patch(':id/menus')
+  @Audit({ module: 'roles', action: LogAction.UPDATE, semanticAction: 'UPDATE_ROLE_GRANTS', targetType: 'Role', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePermissions('system:role:assign-menus')
   @ApiOperation({ summary: '为角色分配菜单' })
   assignMenus(

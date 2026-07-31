@@ -19,6 +19,11 @@ function createTenantPrismaClient(
 
 type TenantPrismaClient = ReturnType<typeof createTenantPrismaClient>;
 
+export type TenantPrismaTransactionClient = Pick<
+  TenantPrismaClient,
+  'user' | 'role' | 'tenantMenuGrant' | 'roleMenuGrant' | 'auditOutbox'
+>;
+
 @Injectable()
 export class TenantPrismaService {
   private readonly client: TenantPrismaClient;
@@ -119,6 +124,18 @@ export class TenantPrismaService {
     return this.tenantContext.requireTenantId();
   }
 
+  async runInTransaction<T>(
+    callback: (client: TenantPrismaTransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const tenantId = this.requireTenantId();
+    return this.client.$transaction(async (transaction) => {
+      if (this.requireTenantId() !== tenantId) {
+        throw new BadRequestException('租户事务上下文发生变化');
+      }
+      return callback(transaction as TenantPrismaTransactionClient);
+    });
+  }
+
   async getTenantOwnerId(): Promise<number | null> {
     const tenantId = this.requireTenantId();
     const tenant = await this.prisma.tenant.findFirst({
@@ -126,20 +143,6 @@ export class TenantPrismaService {
       select: { ownerUserId: true },
     });
     return tenant?.ownerUserId ?? null;
-  }
-
-  async replaceRoleMenuGrants(roleId: number, systemMenuIds: number[]): Promise<void> {
-    const tenantId = this.requireTenantId();
-    const uniqueIds = Array.from(new Set(systemMenuIds));
-    await this.prisma.$transaction([
-      this.prisma.roleMenuGrant.deleteMany({ where: { tenantId, roleId } }),
-      ...(uniqueIds.length > 0
-        ? [this.prisma.roleMenuGrant.createMany({
-            data: uniqueIds.map((systemMenuId) => ({ tenantId, roleId, systemMenuId })),
-            skipDuplicates: true,
-          })]
-        : []),
-    ]);
   }
 
   withTenantWhere<T extends Record<string, unknown> | undefined>(

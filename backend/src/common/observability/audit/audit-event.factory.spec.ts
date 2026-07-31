@@ -80,4 +80,33 @@ describe('AuditEventFactory', () => {
     expect(event.truncated).toBe(true);
     expect(event.originalBytes).toBeGreaterThan(16 * 1024);
   });
+
+  it('never carries a tenant id into a platform critical event', () => {
+    const context = new RequestContextService();
+    const sanitizer = new SensitiveDataSanitizer();
+    const factory = new AuditEventFactory(context, sanitizer, new JsonDiffService(sanitizer));
+    const event = context.run({
+      requestId: 'request-platform',
+      actorDomain: 'TENANT',
+      tenantId: 7,
+      application: 'test',
+      environment: 'test',
+      version: '1',
+      instanceId: 'jest',
+    }, () => factory.create({
+      actorDomain: 'PLATFORM',
+      tenantId: 99,
+      success: true,
+    }, {
+      module: 'saas-tenants',
+      action: LogAction.UPDATE,
+      semanticAction: 'TENANT_BYPASS',
+      targetType: 'Tenant',
+      critical: true,
+    }));
+
+    expect(event.actorDomain).toBe('PLATFORM');
+    expect(event.tenantId).toBeUndefined();
+    expect(event.actorId).toBeUndefined();
+  });
 });

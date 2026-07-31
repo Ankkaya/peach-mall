@@ -20,6 +20,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { BatchIdsDto } from '@/common/dto/batch-ids.dto';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 
 @ApiTags('后台接口/用户管理')
 @Controller('users')
@@ -62,6 +64,7 @@ export class UsersController {
   }
 
   @Patch(':id')
+  @Audit({ module: 'users', action: LogAction.UPDATE, semanticAction: 'UPDATE_USER', targetType: 'User', targetId: 'params.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePermissions('system:user:update')
   @ApiOperation({ summary: '更新用户信息' })
   update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
@@ -69,6 +72,7 @@ export class UsersController {
   }
 
   @Patch(':id/password')
+  @Audit({ module: 'users', action: LogAction.UPDATE, semanticAction: 'RESET_PASSWORD', targetType: 'User', targetId: 'params.id', captureDiff: true, critical: true, excludePaths: ['password'] })
   @RequirePermissions('system:user:update')
   @ApiOperation({ summary: '重置用户密码' })
   resetPassword(@Param('id') id: string, @Body() resetUserPasswordDto: ResetUserPasswordDto) {
@@ -98,6 +102,7 @@ export class UsersController {
   }
 
   @Patch(':id/roles')
+  @Audit({ module: 'users', action: LogAction.UPDATE, semanticAction: 'ASSIGN_ROLES', targetType: 'User', targetId: 'params.id', captureDiff: true, critical: true })
   @RequirePermissions('system:user:assign-roles')
   @ApiOperation({ summary: '为用户分配角色' })
   assignRoles(
