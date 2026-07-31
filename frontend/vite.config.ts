@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       }
     },
     build: {
+      sourcemap: env.SOURCE_MAP_UPLOAD_ENABLED === 'true' ? 'hidden' : false,
       rollupOptions: {
         output: {
           manualChunks(id) {

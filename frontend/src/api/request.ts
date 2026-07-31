@@ -1,15 +1,20 @@
 import axios from 'axios'
 import type { AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
-import type { ApiResponse, AuthResponse } from '@/types/api/index.ts'
+import type { ApiResponse, AuthResponse } from '../types/api/index.ts'
 import {
   clearAuthTokens,
   getAccessToken,
   getRefreshToken,
   setAuthTokens,
   shouldRefreshAccessToken,
-} from '@/utils/auth-refresh'
-import { getTenantId } from '@/utils/tenant'
-import { clearPlatformAuthToken, getPlatformAuthToken } from '@/utils/platform-auth'
+} from '../utils/auth-refresh.ts'
+import { getTenantId } from '../utils/tenant.ts'
+import { clearPlatformAuthToken, getPlatformAuthToken } from '../utils/platform-auth.ts'
+import {
+  captureResponseCorrelation,
+  ensureRequestCorrelation,
+  type CorrelationScope,
+} from '../observability/correlation.ts'
 
 // ==================== 自定义 Axios 实例类型 ====================
 /**
@@ -28,7 +33,8 @@ export interface ApiClient {
 }
 
 // ==================== 创建 Axios 实例 ====================
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const REQUEST_ENV = (import.meta as ImportMeta & { env?: ImportMetaEnv }).env
+const API_BASE_URL = REQUEST_ENV?.VITE_API_BASE_URL || '/api'
 
 const instance: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
@@ -59,6 +65,23 @@ interface RetriableRequestConfig extends InternalAxiosRequestConfig {
 }
 
 let refreshRequest: Promise<AuthResponse> | null = null
+
+function attachRequestCorrelation(config: InternalAxiosRequestConfig, scope: CorrelationScope) {
+  ensureRequestCorrelation(config.headers, scope)
+  return config
+}
+
+function captureAxiosCorrelation(
+  scope: CorrelationScope,
+  response?: { headers?: unknown; config?: InternalAxiosRequestConfig },
+) {
+  const requestId = response?.config?.headers?.get?.('X-Request-Id')
+  return captureResponseCorrelation(
+    response?.headers as Record<string, unknown> | undefined,
+    scope,
+    typeof requestId === 'string' ? requestId : undefined,
+  )
+}
 
 function attachTenantHeader(config: InternalAxiosRequestConfig) {
   // 登录使用请求体中的公开 tenantCode；未认证阶段不发送内部数据库 ID。
@@ -154,6 +177,7 @@ async function requestFreshTokens() {
 // ==================== 请求拦截器 ====================
 instance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    attachRequestCorrelation(config, 'tenant')
     attachTenantHeader(config)
     const token = getAccessToken()
     if (token) {
@@ -168,6 +192,7 @@ instance.interceptors.request.use(
 
 refreshInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    attachRequestCorrelation(config, 'refresh')
     attachTenantHeader(config)
     return config
   },
@@ -178,6 +203,7 @@ refreshInstance.interceptors.request.use(
 
 platformInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    attachRequestCorrelation(config, 'platform')
     const token = getPlatformAuthToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
@@ -192,10 +218,12 @@ platformInstance.interceptors.request.use(
 // ==================== 响应拦截器 ====================
 instance.interceptors.response.use(
   (response): any => {
+    captureAxiosCorrelation('tenant', response)
     return unwrapApiData(response.data)
   },
   async (error) => {
     const { response, config } = error
+    captureAxiosCorrelation('tenant', response || { config })
     const requestConfig = config as RetriableRequestConfig | undefined
     const refreshToken = getRefreshToken()
 
@@ -229,11 +257,24 @@ instance.interceptors.response.use(
   }
 )
 
+refreshInstance.interceptors.response.use(
+  (response) => {
+    captureAxiosCorrelation('refresh', response)
+    return response
+  },
+  (error) => {
+    captureAxiosCorrelation('refresh', error?.response || { config: error?.config })
+    return Promise.reject(error)
+  },
+)
+
 platformInstance.interceptors.response.use(
   (response): any => {
+    captureAxiosCorrelation('platform', response)
     return unwrapApiData(response.data)
   },
   (error) => {
+    captureAxiosCorrelation('platform', error?.response || { config: error?.config })
     const response = (error as { response?: { status?: number } }).response
     if (response?.status === 401) {
       redirectToPlatformLogin()
@@ -246,5 +287,10 @@ platformInstance.interceptors.response.use(
 // ==================== 导出带类型的 API 客户端 ====================
 export const tenantApi = instance as unknown as ApiClient
 export const platformApi = platformInstance as unknown as ApiClient
+export const __requestObservabilityTesting = {
+  tenantInstance: instance,
+  platformInstance,
+  refreshInstance,
+}
 const api = tenantApi
 export default api

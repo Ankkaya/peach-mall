@@ -6,10 +6,12 @@
     "dev": "vite --mode development",
     "dev:development": "vite --mode development",
     "dev:staging": "vite --mode staging",
-    "build": "vue-tsc && vite build --mode production",
+    "build": "vue-tsc && vite build --mode production && node scripts/upload-source-maps.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@grafana/faro-web-sdk": "2.9.0",
+    "@grafana/faro-web-tracing": "2.9.0",
     "@shopify/draggable": "^1.2.1",
     "@tinymce/tinymce-vue": "^6.2.1",
     "@vicons/ionicons5": "^0.12.0",
