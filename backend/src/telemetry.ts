@@ -101,8 +101,22 @@ export function initializeTelemetry(
     };
   }
 
-  const sdk = factory(env);
-  sdk.start();
+  let sdk: TelemetrySdk | undefined;
+  try {
+    sdk = factory(env);
+    sdk.start();
+  } catch {
+    return {
+      enabled: false,
+      shutdown: async () => {
+        try {
+          await sdk?.shutdown();
+        } catch {
+          // Telemetry startup/export failures must never prevent API availability.
+        }
+      },
+    };
+  }
   let shutdownPromise: Promise<void> | undefined;
 
   return {

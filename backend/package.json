@@ -17,7 +17,9 @@
     "db:setup": "prisma migrate dev --name init && pnpm prisma:seed",
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",
-    "test:cov": "jest --coverage"
+    "test:cov": "jest --coverage",
+    "test:observability": "jest --runInBand --runTestsByPath test/observability.e2e-spec.ts test/audit-failure.integration.spec.ts test/log-archive.integration.spec.ts",
+    "test:observability:runtime": "jest --runInBand --runTestsByPath test/audit-failure.integration.spec.ts test/log-archive.integration.spec.ts"
   },
   "keywords": [],
   "author": "",

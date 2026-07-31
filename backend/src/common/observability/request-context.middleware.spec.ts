@@ -1,5 +1,6 @@
 import { RequestContextMiddleware } from './request-context.middleware';
 import { RequestContextService } from './request-context.service';
+import { trace } from '@opentelemetry/api';
 
 describe('RequestContextMiddleware', () => {
   it('creates an anonymous request context and returns its request ID', () => {
@@ -39,6 +40,29 @@ describe('RequestContextMiddleware', () => {
 
     expect(request.requestId).toBe('edge.request:123_ABC');
     expect(response.setHeader).toHaveBeenCalledWith('X-Request-Id', 'edge.request:123_ABC');
+  });
+
+  it('continues when a telemetry span rejects the request ID attribute', () => {
+    const getSpan = jest.spyOn(trace, 'getSpan').mockReturnValue({
+      spanContext: () => ({
+        traceId: '0123456789abcdef0123456789abcdef',
+        spanId: '0123456789abcdef',
+        traceFlags: 1,
+      }),
+      setAttribute: () => { throw new Error('exporter failed'); },
+    } as any);
+    const middleware = new RequestContextMiddleware(new RequestContextService());
+    const next = jest.fn();
+    const response = { setHeader: jest.fn() };
+
+    expect(() => middleware.use(
+      { headers: { 'x-request-id': 'request-safe' } } as any,
+      response as any,
+      next,
+    )).not.toThrow();
+    expect(response.setHeader).toHaveBeenCalledWith('X-Request-Id', 'request-safe');
+    expect(next).toHaveBeenCalledTimes(1);
+    getSpan.mockRestore();
   });
 
   it.each([

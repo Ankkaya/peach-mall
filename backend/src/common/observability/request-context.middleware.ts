@@ -20,7 +20,8 @@ export class RequestContextMiddleware implements NestMiddleware {
     const requestId = incomingRequestId && VALID_REQUEST_ID.test(incomingRequestId)
       ? incomingRequestId
       : randomUUID();
-    const spanContext = trace.getSpan(context.active())?.spanContext();
+    const activeSpan = trace.getSpan(context.active());
+    const spanContext = activeSpan?.spanContext();
     const hasValidSpan = spanContext ? isSpanContextValid(spanContext) : false;
     const data: RequestContextData = {
       requestId,
@@ -36,6 +37,11 @@ export class RequestContextMiddleware implements NestMiddleware {
     };
 
     request.requestId = requestId;
+    try {
+      activeSpan?.setAttribute('request.id', requestId);
+    } catch {
+      // A custom or failed telemetry provider must never block request handling.
+    }
     response.setHeader(RESPONSE_REQUEST_ID_HEADER, requestId);
     this.requestContext.run(data, next);
   }
