@@ -3,6 +3,10 @@ import { Injectable } from '@nestjs/common';
 const REDACTED = '[REDACTED]';
 const CIRCULAR = '[Circular]';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
+const BEARER_TOKEN = /\b(Bearer)[ \t]+[A-Za-z0-9._~+/=-]{8,}/gi;
+const JWT = /(^|[^A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?=$|[^A-Za-z0-9_-])/g;
+const MAX_PRIVATE_KEY_BLOCKS = 16;
+const MAX_STRING_BYTES = 16 * 1024;
 
 const SENSITIVE_FIELD_MARKERS = [
   'password',
@@ -53,8 +57,77 @@ function isSensitiveField(fieldName: string): boolean {
   return markers.some((marker) => normalized.includes(marker));
 }
 
-function sanitizeString(value: string): string {
+function stripControlCharacters(value: string): string {
   return value.replace(CONTROL_CHARACTERS, '');
+}
+
+function redactPrivateKeyBlocks(value: string): string {
+  const beginPattern = /-----BEGIN ((?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY)-----/g;
+  let cursor = 0;
+  let blocks = 0;
+  let output = '';
+
+  while (blocks < MAX_PRIVATE_KEY_BLOCKS) {
+    const begin = beginPattern.exec(value);
+    if (!begin) {
+      return blocks === 0 ? value : output + value.slice(cursor);
+    }
+
+    output += value.slice(cursor, begin.index);
+    output += '[REDACTED PRIVATE KEY]';
+    const endMarker = `-----END ${begin[1]}-----`;
+    const endIndex = value.indexOf(endMarker, beginPattern.lastIndex);
+    if (endIndex === -1) {
+      return output;
+    }
+
+    cursor = endIndex + endMarker.length;
+    beginPattern.lastIndex = cursor;
+    blocks += 1;
+  }
+
+  const additionalBlock = beginPattern.exec(value);
+  if (additionalBlock) {
+    return `${output}${value.slice(cursor, additionalBlock.index)}[REDACTED PRIVATE KEY]`;
+  }
+  return output + value.slice(cursor);
+}
+
+function boundString(value: string): string {
+  const originalBytes = Buffer.byteLength(value, 'utf8');
+  if (originalBytes <= MAX_STRING_BYTES) {
+    return value;
+  }
+
+  const marker = `[TRUNCATED ${originalBytes} BYTES]`;
+  const availableBytes = MAX_STRING_BYTES - Buffer.byteLength(marker, 'utf8');
+  let bytes = 0;
+  let best = '';
+
+  for (const character of value) {
+    const characterBytes = Buffer.byteLength(character, 'utf8');
+    if (bytes + characterBytes > availableBytes) {
+      break;
+    }
+    best += character;
+    bytes += characterBytes;
+  }
+
+  return best + marker;
+}
+
+function sanitizeString(value: string): string {
+  const withoutPrivateKeys = redactPrivateKeyBlocks(value);
+  const withoutBearerTokens = withoutPrivateKeys.replace(BEARER_TOKEN, '$1 [REDACTED]');
+  const withoutJwt = withoutBearerTokens.replace(
+    JWT,
+    (_match, prefix: string) => `${prefix}[REDACTED JWT]`,
+  );
+  return boundString(stripControlCharacters(withoutJwt));
+}
+
+function sanitizeKey(value: string): string {
+  return boundString(stripControlCharacters(value));
 }
 
 function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
@@ -71,10 +144,10 @@ function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
     return Number.isFinite(value) ? value : value.toString();
   }
   if (typeof value === 'symbol') {
-    return value.toString();
+    return sanitizeString(value.toString());
   }
   if (typeof value === 'function') {
-    return `[Function${value.name ? `: ${value.name}` : ''}]`;
+    return sanitizeString(`[Function${value.name ? `: ${value.name}` : ''}]`);
   }
   if (Buffer.isBuffer(value)) {
     return { type: 'Buffer', length: value.length };
@@ -83,7 +156,7 @@ function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
     return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
   }
   if (value instanceof RegExp) {
-    return value.toString();
+    return sanitizeString(value.toString());
   }
   if (ArrayBuffer.isView(value)) {
     return { type: value.constructor.name, length: value.byteLength };
@@ -107,7 +180,7 @@ function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
       const result: Record<string, unknown> = {};
       for (const [key, item] of value.entries()) {
         const fieldName = String(key);
-        const safeFieldName = sanitizeString(fieldName);
+        const safeFieldName = sanitizeKey(fieldName);
         result[safeFieldName] = isSensitiveField(fieldName)
           ? REDACTED
           : sanitizeValue(item, ancestors);
@@ -118,7 +191,7 @@ function sanitizeValue(value: unknown, ancestors: WeakSet<object>): unknown {
     const source = value as Record<string, unknown>;
     const result: Record<string, unknown> = {};
     for (const key of Object.keys(source)) {
-      const safeKey = sanitizeString(key);
+      const safeKey = sanitizeKey(key);
       if (isSensitiveField(key)) {
         result[safeKey] = REDACTED;
         continue;

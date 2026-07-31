@@ -62,4 +62,34 @@ describe('SensitiveDataSanitizer', () => {
   it('strips control characters from object keys', () => {
     expect(sanitizer.sanitize({ 'safe\nkey': 'value' })).toEqual({ safekey: 'value' });
   });
+
+  it('redacts bounded secret patterns in ordinary string values', () => {
+    const bearerToken = ['canary', 'token'].join('-');
+    const jwt = [
+      'eyJhbGciOiJIUzI1NiJ9',
+      'eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+      'c2lnbmF0dXJlLXZhbHVl',
+    ].join('.');
+    const privateKey = [
+      '-----BEGIN PRIVATE KEY-----',
+      ['canary', 'private', 'material'].join('-'),
+      '-----END PRIVATE KEY-----',
+    ].join('\n');
+
+    expect(sanitizer.sanitize(`Authorization: Bearer ${bearerToken}`))
+      .toBe('Authorization: Bearer [REDACTED]');
+    expect(sanitizer.sanitize(`session=${jwt}`)).toBe('session=[REDACTED JWT]');
+    expect(sanitizer.sanitize(`loaded ${privateKey} successfully`))
+      .toBe('loaded [REDACTED PRIVATE KEY] successfully');
+    expect(sanitizer.sanitize('ordinary application message')).toBe('ordinary application message');
+    expect(sanitizer.sanitize('Bearer of good news')).toBe('Bearer of good news');
+    expect(sanitizer.sanitize('release 1.2.3 is ready')).toBe('release 1.2.3 is ready');
+    expect(sanitizer.sanitize('-----BEGIN CERTIFICATE----- public -----END CERTIFICATE-----'))
+      .toBe('-----BEGIN CERTIFICATE----- public -----END CERTIFICATE-----');
+
+    const oversized = '测'.repeat(10_000);
+    const bounded = sanitizer.sanitize(oversized) as string;
+    expect(Buffer.byteLength(bounded, 'utf8')).toBeLessThanOrEqual(16 * 1024);
+    expect(bounded).toContain('[TRUNCATED ');
+  });
 });
