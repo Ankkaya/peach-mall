@@ -84,6 +84,46 @@ export class PlatformPrismaService {
     return this.prisma.platformOperationLog;
   }
 
+  get platformLoginLog() {
+    return this.prisma.platformLoginLog;
+  }
+
+  get apiAccessLog() {
+    return this.prisma.apiAccessLog;
+  }
+
+  get apiErrorLog() {
+    return this.prisma.apiErrorLog;
+  }
+
+  get frontendErrorLog() {
+    return this.prisma.frontendErrorLog;
+  }
+
+  get jobExecutionLog() {
+    return this.prisma.jobExecutionLog;
+  }
+
+  get alertEvent() {
+    return this.prisma.alertEvent;
+  }
+
+  get auditOutbox() {
+    return this.prisma.auditOutbox;
+  }
+
+  get logDeadLetter() {
+    return this.prisma.logDeadLetter;
+  }
+
+  get logArchiveManifest() {
+    return this.prisma.logArchiveManifest;
+  }
+
+  get logRetentionRun() {
+    return this.prisma.logRetentionRun;
+  }
+
   get systemMenu() {
     return this.prisma.systemMenu;
   }

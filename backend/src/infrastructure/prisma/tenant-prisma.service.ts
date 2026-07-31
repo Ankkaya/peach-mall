@@ -75,6 +75,42 @@ export class TenantPrismaService {
     return this.client.uploadRecord;
   }
 
+  get apiAccessLog() {
+    return this.client.apiAccessLog;
+  }
+
+  get apiErrorLog() {
+    return this.client.apiErrorLog;
+  }
+
+  get frontendErrorLog() {
+    return this.client.frontendErrorLog;
+  }
+
+  get jobExecutionLog() {
+    return this.client.jobExecutionLog;
+  }
+
+  get alertEvent() {
+    return this.client.alertEvent;
+  }
+
+  get auditOutbox() {
+    return this.client.auditOutbox;
+  }
+
+  get logDeadLetter() {
+    return this.client.logDeadLetter;
+  }
+
+  get logArchiveManifest() {
+    return this.client.logArchiveManifest;
+  }
+
+  get logRetentionRun() {
+    return this.client.logRetentionRun;
+  }
+
   getTenantId(): number | undefined {
     return this.tenantContext.getTenantId();
   }

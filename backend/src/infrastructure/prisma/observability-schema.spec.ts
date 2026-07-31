@@ -1,0 +1,159 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { TenantContextService } from '@/common/tenant/tenant-context.service';
+import { PlatformPrismaService } from './platform-prisma.service';
+import { TenantPrismaService } from './tenant-prisma.service';
+import {
+  TENANT_RELATION_POLICY_MODELS,
+  TenantRelationPolicy,
+} from './tenant-relation-policy';
+import { TENANT_SCOPED_MODELS, transformTenantOperation } from './tenant-prisma.extension';
+
+const OBSERVABILITY_TENANT_MODELS = [
+  'ApiAccessLog',
+  'ApiErrorLog',
+  'FrontendErrorLog',
+  'JobExecutionLog',
+  'AlertEvent',
+  'AuditOutbox',
+  'LogDeadLetter',
+  'LogArchiveManifest',
+  'LogRetentionRun',
+] as const;
+
+describe('observability persistence schema', () => {
+  const schema = readFileSync(join(process.cwd(), 'prisma/schema.prisma'), 'utf8');
+  const migration = readFileSync(
+    join(
+      process.cwd(),
+      'prisma/migrations/20260731010000_add_observability_core/migration.sql',
+    ),
+    'utf8',
+  );
+
+  it('declares the stable workflow enums and every approved model', () => {
+    for (const enumName of [
+      'ActorDomain',
+      'LogProcessStatus',
+      'AlertLifecycle',
+      'DeliveryStatus',
+      'RetentionRunStatus',
+    ]) {
+      expect(schema).toMatch(new RegExp(`enum\\s+${enumName}\\s*\\{`));
+    }
+
+    for (const modelName of [
+      ...OBSERVABILITY_TENANT_MODELS,
+      'PlatformLoginLog',
+    ]) {
+      expect(schema).toMatch(new RegExp(`model\\s+${modelName}\\s*\\{`));
+      expect(migration).toContain(`CREATE TABLE "${modelName}"`);
+    }
+  });
+
+  it('keeps actor-domain tenant IDs nullable while tenant operations fail closed and inject scope', () => {
+    for (const modelName of OBSERVABILITY_TENANT_MODELS) {
+      expect(TENANT_SCOPED_MODELS).toContain(modelName);
+      expect(TENANT_RELATION_POLICY_MODELS).toContain(modelName);
+      expect(schema).toMatch(
+        new RegExp(`model\\s+${modelName}\\s*\\{[\\s\\S]*?tenantId\\s+Int\\?`),
+      );
+      expect(
+        transformTenantOperation(
+          { model: modelName, operation: 'findMany', args: {} },
+          () => 7,
+        ).where,
+      ).toEqual({ tenantId: 7 });
+      expect(() =>
+        transformTenantOperation(
+          { model: modelName, operation: 'findMany', args: {} },
+          () => {
+            throw new Error('missing tenant context');
+          },
+        ),
+      ).toThrow('missing tenant context');
+    }
+  });
+
+  it('exposes tenant delegates without exposing platform-only delegates', () => {
+    const fakePrisma = createFakePrisma();
+    const context = new TenantContextService();
+    const tenantPrisma = new TenantPrismaService(
+      fakePrisma as never,
+      context,
+      new TenantRelationPolicy(fakePrisma as never),
+    );
+    const platformPrisma = new PlatformPrismaService(fakePrisma as never);
+
+    for (const delegate of [
+      'apiAccessLog',
+      'apiErrorLog',
+      'frontendErrorLog',
+      'jobExecutionLog',
+      'alertEvent',
+      'auditOutbox',
+      'logDeadLetter',
+      'logArchiveManifest',
+      'logRetentionRun',
+    ]) {
+      expect((tenantPrisma as unknown as Record<string, unknown>)[delegate]).toBeDefined();
+    }
+
+    expect((tenantPrisma as unknown as Record<string, unknown>).platformLoginLog).toBeUndefined();
+    expect((tenantPrisma as unknown as Record<string, unknown>).platformOperationLog).toBeUndefined();
+    expect(platformPrisma.platformLoginLog).toBeDefined();
+
+    expect(
+      context.run({ tenantId: 7 }, () =>
+        tenantPrisma.withTenantData({ eventId: 'evt-1' }),
+      ),
+    ).toEqual(expect.objectContaining({ tenantId: 7, eventId: 'evt-1' }));
+  });
+
+  it('uses a partition-compatible API access identity in Prisma and SQL', () => {
+    expect(schema).toMatch(
+      /model\s+ApiAccessLog\s*\{[\s\S]*?@@id\(\[id, createdAt\]\)[\s\S]*?\}/,
+    );
+    expect(migration).toMatch(
+      /CREATE TABLE "ApiAccessLog"[\s\S]*?PRIMARY KEY \("id", "createdAt"\)[\s\S]*?PARTITION BY RANGE \("createdAt"\)/,
+    );
+    expect(migration).toContain('create_api_access_log_partition');
+    expect(migration).toMatch(/CURRENT_DATE/);
+    expect(migration).toMatch(/DEFAULT/);
+  });
+
+  it('adds nullable idempotency keys without invalidating old log rows', () => {
+    for (const table of ['OperationLog', 'LoginLog', 'PlatformOperationLog']) {
+      const alterBlock = migration.match(
+        new RegExp(`ALTER TABLE "${table}"([\\s\\S]*?);`),
+      )?.[1];
+      expect(alterBlock).toContain('ADD COLUMN "eventId" TEXT');
+      expect(alterBlock).not.toContain('ADD COLUMN "eventId" TEXT NOT NULL');
+      expect(migration).toMatch(
+        new RegExp(`CREATE UNIQUE INDEX "${table}_eventId_key"[\\s\\S]*?"eventId"`),
+      );
+      expect(schema).toMatch(
+        new RegExp(`model\\s+${table}\\s*\\{[\\s\\S]*?eventId\\s+String\\?\\s+@unique`),
+      );
+    }
+  });
+});
+
+function createFakePrisma() {
+  const delegate = { findMany: jest.fn() };
+  const client = new Proxy(
+    {},
+    {
+      get: () => delegate,
+    },
+  );
+  return new Proxy(
+    { $extends: jest.fn(() => client) },
+    {
+      get(target, property, receiver) {
+        if (Reflect.has(target, property)) return Reflect.get(target, property, receiver);
+        return delegate;
+      },
+    },
+  );
+}

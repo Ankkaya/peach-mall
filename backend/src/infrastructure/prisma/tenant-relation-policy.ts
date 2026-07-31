@@ -3,6 +3,46 @@ import { PrismaService } from './prisma.service';
 
 type RelationTarget = 'role' | 'user' | 'menu' | 'dictionaryType';
 
+// This is the single allowlist shared by the query extension and relation
+// validator. Adding a tenant-owned delegate therefore cannot silently bypass
+// either boundary.
+export const TENANT_RELATION_POLICY_MODELS = [
+  'User',
+  'Role',
+  'Menu',
+  'TenantMenuGrant',
+  'RoleMenuGrant',
+  'SystemSetting',
+  'DictionaryType',
+  'DictionaryItem',
+  'OperationLog',
+  'LoginLog',
+  'UploadRecord',
+  'ApiAccessLog',
+  'ApiErrorLog',
+  'FrontendErrorLog',
+  'JobExecutionLog',
+  'AlertEvent',
+  'AuditOutbox',
+  'LogDeadLetter',
+  'LogArchiveManifest',
+  'LogRetentionRun',
+] as const;
+
+const TENANT_USER_REFERENCE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  OperationLog: ['userId'],
+  LoginLog: ['userId'],
+  UploadRecord: ['userId'],
+  ApiAccessLog: ['userId'],
+  ApiErrorLog: ['userId', 'processedByUserId'],
+  FrontendErrorLog: ['userId', 'processedByUserId'],
+  JobExecutionLog: ['actorId'],
+  AlertEvent: ['acknowledgedByUserId'],
+  AuditOutbox: ['actorId'],
+  LogArchiveManifest: ['createdByUserId'],
+  LogRetentionRun: ['initiatedByUserId'],
+};
+
 export interface TenantRelationValidationInput {
   model?: string;
   operation: string;
@@ -70,6 +110,10 @@ export class TenantRelationPolicy {
     data: Record<string, unknown>,
     ids: Map<RelationTarget, Set<number>>,
   ): void {
+    for (const field of TENANT_USER_REFERENCE_FIELDS[model ?? ''] ?? []) {
+      this.collectScalarForeignKey(data[field], 'user', ids);
+    }
+
     if (model === 'User') {
       this.collectRelationEnvelope(data.roles, 'role', ids);
     } else if (model === 'Role') {

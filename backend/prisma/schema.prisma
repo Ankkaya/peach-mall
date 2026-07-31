@@ -26,24 +26,33 @@ model Tenant {
   deletedAt    DateTime?
   ownerUserId  Int?         @unique
 
-  users            User[]   @relation("TenantUsers")
-  owner            User?    @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
-  roles            Role[]
-  menus            Menu[]
-  menuGrants       TenantMenuGrant[]
-  roleMenuGrants   RoleMenuGrant[]
+  users           User[]               @relation("TenantUsers")
+  owner           User?                @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  roles           Role[]
+  menus           Menu[]
+  menuGrants      TenantMenuGrant[]
+  roleMenuGrants  RoleMenuGrant[]
   systemSettings  SystemSetting[]
   dictionaryTypes DictionaryType[]
   dictionaryItems DictionaryItem[]
   operationLogs   OperationLog[]
   loginLogs       LoginLog[]
   uploadRecords   UploadRecord[]
+  apiAccessLogs   ApiAccessLog[]
+  apiErrorLogs    ApiErrorLog[]
+  frontendErrors  FrontendErrorLog[]
+  jobExecutions   JobExecutionLog[]
+  alertEvents     AlertEvent[]
+  auditOutbox     AuditOutbox[]
+  logDeadLetters  LogDeadLetter[]
+  logArchives     LogArchiveManifest[]
+  retentionRuns   LogRetentionRun[]
   subscription    TenantSubscription?
 
+  @@unique([id, ownerUserId])
   @@index([deletedAt])
   @@index([isEnabled])
   @@index([status])
-  @@unique([id, ownerUserId])
 }
 
 // 用户模型
@@ -60,10 +69,10 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime? // 软删除标记
 
-  tenant      Tenant    @relation("TenantUsers", fields: [tenantId], references: [id])
-  ownedTenant Tenant?   @relation("TenantOwner")
+  tenant      Tenant  @relation("TenantUsers", fields: [tenantId], references: [id])
+  ownedTenant Tenant? @relation("TenantOwner")
   // 用户与角色多对多关系
-  roles     Role[]    @relation("UserRoles")
+  roles       Role[]  @relation("UserRoles")
 
   @@unique([tenantId, username])
   @@unique([tenantId, email])
@@ -84,12 +93,12 @@ model Role {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime? // 软删除标记
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  tenant     Tenant          @relation(fields: [tenantId], references: [id])
   // 角色与用户多对多关系
-  users       User[]    @relation("UserRoles")
+  users      User[]          @relation("UserRoles")
   // 角色与菜单多对多关系
-  menus       Menu[]    @relation("RoleMenus")
-  menuGrants  RoleMenuGrant[]
+  menus      Menu[]          @relation("RoleMenus")
+  menuGrants RoleMenuGrant[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -100,30 +109,30 @@ model Role {
 
 // 菜单模型（树形结构）
 model Menu {
-  id          Int       @id @default(autoincrement())
-  tenantId    Int
-  name        String
-  path        String?
-  icon        String?
-  component   String?
-  redirect    String?
-  permission  String?
-  parentId    Int?
-  order       Int       @default(0)
-  hidden      Boolean   @default(false)
-  isTenantGranted Boolean @default(true)
-  type        String    @default("menu") // menu | button | iframe
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime? // 软删除标记
+  id              Int       @id @default(autoincrement())
+  tenantId        Int
+  name            String
+  path            String?
+  icon            String?
+  component       String?
+  redirect        String?
+  permission      String?
+  parentId        Int?
+  order           Int       @default(0)
+  hidden          Boolean   @default(false)
+  isTenantGranted Boolean   @default(true)
+  type            String    @default("menu") // menu | button | iframe
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime? // 软删除标记
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
   // 自引用关系（树形）
-  parent      Menu?     @relation("MenuTree", fields: [parentId], references: [id])
-  children    Menu[]    @relation("MenuTree")
+  parent   Menu?  @relation("MenuTree", fields: [parentId], references: [id])
+  children Menu[] @relation("MenuTree")
 
   // 角色与菜单多对多关系
-  roles       Role[]    @relation("RoleMenus")
+  roles Role[] @relation("RoleMenus")
 
   @@index([tenantId])
   @@index([deletedAt])
@@ -167,10 +176,10 @@ model SystemMenu {
 model TenantMenuGrant {
   tenantId     Int
   systemMenuId Int
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime @default(now())
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  systemMenu SystemMenu @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  systemMenu SystemMenu      @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
   roleGrants RoleMenuGrant[]
 
   @@id([tenantId, systemMenuId])
@@ -182,11 +191,11 @@ model RoleMenuGrant {
   tenantId     Int
   roleId       Int
   systemMenuId Int
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime @default(now())
 
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
-  systemMenu SystemMenu @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role        Role            @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  systemMenu  SystemMenu      @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
   tenantGrant TenantMenuGrant @relation(fields: [tenantId, systemMenuId], references: [tenantId, systemMenuId], onDelete: Cascade)
 
   @@id([tenantId, roleId, systemMenuId])
@@ -198,17 +207,17 @@ model RoleMenuGrant {
 
 // 系统配置 KV
 model SystemSetting {
-  id          Int       @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
   tenantId    Int
   key         String
   name        String
   value       Json
   category    String?
   description String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, key])
   @@index([tenantId])
@@ -227,8 +236,8 @@ model DictionaryType {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
-  items       DictionaryItem[]
+  tenant Tenant           @relation(fields: [tenantId], references: [id])
+  items  DictionaryItem[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -239,21 +248,21 @@ model DictionaryType {
 
 // 数据字典项
 model DictionaryItem {
-  id          Int            @id @default(autoincrement())
-  tenantId    Int
-  typeId      Int
-  label       String
-  value       String
-  color       String?
-  isEnabled   Boolean        @default(true)
-  sort        Int            @default(0)
-  remark      String?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  deletedAt   DateTime?
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  typeId    Int
+  label     String
+  value     String
+  color     String?
+  isEnabled Boolean   @default(true)
+  sort      Int       @default(0)
+  remark    String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
-  tenant      Tenant         @relation(fields: [tenantId], references: [id])
-  type        DictionaryType @relation(fields: [typeId], references: [id])
+  tenant Tenant         @relation(fields: [tenantId], references: [id])
+  type   DictionaryType @relation(fields: [typeId], references: [id])
 
   @@index([tenantId])
   @@index([typeId])
@@ -264,32 +273,47 @@ model DictionaryItem {
 
 // 操作日志
 model OperationLog {
-  id          Int       @id @default(autoincrement())
-  tenantId    Int
-  userId      Int?
-  username    String?
-  action      LogAction
-  module      String?
-  target      String?
-  targetId    String?
-  targetType  String?
-  description String?
-  method      String?
-  path        String?
-  ip          String?
-  userAgent   String?
-  statusCode  Int?
-  duration    Int?      // 耗时 ms
-  requestBody String?
-  oldValue    Json?
-  newValue    Json?
-  response    String?
-  error       String?
-  createdAt   DateTime  @default(now())
+  id             Int         @id @default(autoincrement())
+  eventId        String?     @unique
+  tenantId       Int
+  userId         Int?
+  username       String?
+  actorDomain    ActorDomain @default(TENANT)
+  requestId      String?
+  traceId        String?
+  action         LogAction
+  semanticAction String?
+  source         String?
+  success        Boolean     @default(true)
+  module         String?
+  target         String?
+  targetId       String?
+  targetType     String?
+  description    String?
+  method         String?
+  path           String?
+  ip             String?
+  userAgent      String?
+  statusCode     Int?
+  duration       Int? // 耗时 ms
+  requestBody    String?
+  oldValue       Json?
+  newValue       Json?
+  beforeValue    Json?
+  afterValue     Json?
+  diff           Json?
+  truncated      Boolean     @default(false)
+  originalBytes  Int?
+  response       String?
+  error          String?
+  createdAt      DateTime    @default(now())
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([requestId])
+  @@index([traceId])
   @@index([userId])
   @@index([createdAt])
   @@index([module])
@@ -297,20 +321,28 @@ model OperationLog {
 
 // 登录日志
 model LoginLog {
-  id        Int          @id @default(autoincrement())
-  tenantId  Int
-  userId    Int?
-  username  String?
-  type      LoginLogType
-  ip        String?
-  userAgent String?
-  success   Boolean      @default(true)
-  message   String?
-  createdAt DateTime     @default(now())
+  id          Int          @id @default(autoincrement())
+  eventId     String?      @unique
+  tenantId    Int
+  userId      Int?
+  username    String?
+  actorDomain ActorDomain  @default(TENANT)
+  requestId   String?
+  traceId     String?
+  type        LoginLogType
+  ip          String?
+  userAgent   String?
+  success     Boolean      @default(true)
+  message     String?
+  reasonCode  String?
+  createdAt   DateTime     @default(now())
 
-  tenant    Tenant       @relation(fields: [tenantId], references: [id])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([requestId])
+  @@index([traceId])
   @@index([userId])
   @@index([createdAt])
 }
@@ -324,7 +356,7 @@ model UploadRecord {
   originalName String
   storedName   String
   mimeType     String?
-  size         Int?     // bytes
+  size         Int? // bytes
   bucket       String?
   objectKey    String?
   url          String?
@@ -332,15 +364,291 @@ model UploadRecord {
   refId        String?
   refType      String?
   status       String?
+  requestId    String?
+  traceId      String?
   createdAt    DateTime @default(now())
 
-  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([requestId])
+  @@index([traceId])
   @@index([userId])
   @@index([createdAt])
   @@index([module])
   @@index([refId])
+}
+
+// 精简 API 访问索引。完整请求上下文只进入结构化运行日志。
+// PostgreSQL 分区表的唯一约束必须包含分区键，因此主键同时包含 createdAt。
+model ApiAccessLog {
+  id          Int         @default(autoincrement())
+  createdAt   DateTime    @default(now())
+  actorDomain ActorDomain
+  tenantId    Int?
+  userId      Int?
+  username    String?
+  requestId   String
+  traceId     String?
+  route       String
+  method      String
+  statusCode  Int
+  duration    Int
+  ip          String?
+  userAgent   String?
+  startedAt   DateTime
+  endedAt     DateTime
+  slow        Boolean     @default(false)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([id, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([requestId, createdAt])
+  @@index([traceId, createdAt])
+  @@index([route, createdAt])
+  @@index([statusCode, createdAt])
+}
+
+model ApiErrorLog {
+  id                Int              @id @default(autoincrement())
+  actorDomain       ActorDomain
+  tenantId          Int?
+  userId            Int?
+  username          String?
+  requestId         String?
+  traceId           String?
+  aggregationKey    String           @unique
+  fingerprint       String
+  exceptionClass    String
+  message           String
+  exceptionStack    String?
+  route             String?
+  method            String?
+  statusCode        Int?
+  firstOccurredAt   DateTime
+  lastOccurredAt    DateTime
+  occurrenceCount   Int              @default(1)
+  processStatus     LogProcessStatus @default(OPEN)
+  processedByUserId Int?
+  processNote       String?
+  processedAt       DateTime?
+  truncated         Boolean          @default(false)
+  originalBytes     Int?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, lastOccurredAt])
+  @@index([actorDomain, lastOccurredAt])
+  @@index([fingerprint])
+  @@index([processStatus, lastOccurredAt])
+  @@index([requestId])
+  @@index([traceId])
+}
+
+model FrontendErrorLog {
+  id                Int              @id @default(autoincrement())
+  actorDomain       ActorDomain
+  tenantId          Int?
+  userId            Int?
+  username          String?
+  requestId         String?
+  traceId           String?
+  aggregationKey    String           @unique
+  fingerprint       String
+  message           String
+  stack             String?
+  route             String?
+  buildVersion      String
+  browser           String?
+  firstOccurredAt   DateTime
+  lastOccurredAt    DateTime
+  occurrenceCount   Int              @default(1)
+  processStatus     LogProcessStatus @default(OPEN)
+  processedByUserId Int?
+  processNote       String?
+  processedAt       DateTime?
+  truncated         Boolean          @default(false)
+  originalBytes     Int?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, lastOccurredAt])
+  @@index([actorDomain, lastOccurredAt])
+  @@index([fingerprint])
+  @@index([processStatus, lastOccurredAt])
+  @@index([requestId])
+  @@index([traceId])
+}
+
+model JobExecutionLog {
+  id            Int         @id @default(autoincrement())
+  eventId       String      @unique @default(uuid())
+  actorDomain   ActorDomain
+  tenantId      Int?
+  actorId       Int?
+  username      String?
+  requestId     String?
+  traceId       String?
+  jobName       String
+  trigger       String
+  status        String
+  attempt       Int         @default(1)
+  startedAt     DateTime
+  finishedAt    DateTime?
+  duration      Int?
+  result        Json?
+  error         String?
+  truncated     Boolean     @default(false)
+  originalBytes Int?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([jobName, createdAt])
+  @@index([status, createdAt])
+  @@index([requestId])
+  @@index([traceId])
+}
+
+model AlertEvent {
+  id                   Int            @id @default(autoincrement())
+  eventId              String         @unique @default(uuid())
+  actorDomain          ActorDomain
+  tenantId             Int?
+  fingerprint          String
+  ruleName             String
+  severity             String?
+  labels               Json?
+  annotations          Json?
+  lifecycle            AlertLifecycle @default(FIRING)
+  startsAt             DateTime
+  resolvedAt           DateTime?
+  acknowledgedAt       DateTime?
+  acknowledgedByUserId Int?
+  acknowledgeNote      String?
+  notificationStatus   String?
+  notificationError    String?
+  repeatCount          Int            @default(1)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([fingerprint, createdAt])
+  @@index([lifecycle, createdAt])
+}
+
+model AuditOutbox {
+  id          Int            @id @default(autoincrement())
+  eventId     String         @unique
+  actorDomain ActorDomain
+  tenantId    Int?
+  actorId     Int?
+  payload     Json
+  status      DeliveryStatus @default(PENDING)
+  attempts    Int            @default(0)
+  nextRetryAt DateTime?
+  claimedAt   DateTime?
+  deliveredAt DateTime?
+  lastError   String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([status, nextRetryAt])
+}
+
+model LogDeadLetter {
+  id          Int            @id @default(autoincrement())
+  eventId     String         @unique
+  actorDomain ActorDomain
+  tenantId    Int?
+  eventType   String
+  summary     Json
+  status      DeliveryStatus @default(DEAD)
+  attempts    Int            @default(0)
+  lastError   String?
+  failedAt    DateTime       @default(now())
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([status, failedAt])
+}
+
+model LogArchiveManifest {
+  id              Int         @id @default(autoincrement())
+  archiveId       String      @unique @default(uuid())
+  actorDomain     ActorDomain
+  tenantId        Int?
+  logType         String
+  rangeStart      DateTime
+  rangeEnd        DateTime
+  objectKey       String      @unique
+  recordCount     Int
+  sha256          String
+  status          String
+  formatVersion   Int         @default(1)
+  verifiedAt      DateTime?
+  error           String?
+  createdByUserId Int?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([logType, rangeStart, rangeEnd])
+  @@index([status, createdAt])
+}
+
+model LogRetentionRun {
+  id                Int                @id @default(autoincrement())
+  runId             String             @unique @default(uuid())
+  actorDomain       ActorDomain
+  tenantId          Int?
+  logType           String
+  status            RetentionRunStatus @default(RUNNING)
+  rangeStart        DateTime?
+  rangeEnd          DateTime?
+  archivedCount     Int                @default(0)
+  deletedCount      Int                @default(0)
+  manifestId        Int?
+  initiatedByUserId Int?
+  startedAt         DateTime           @default(now())
+  finishedAt        DateTime?
+  error             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([actorDomain, createdAt])
+  @@index([status, startedAt])
+  @@index([logType, startedAt])
 }
 
 // ==================== SaaS 平台设施 ====================
@@ -359,6 +667,7 @@ model PlatformUser {
   deletedAt    DateTime?
 
   operationLogs PlatformOperationLog[]
+  loginLogs     PlatformLoginLog[]
 
   @@index([deletedAt])
   @@index([isEnabled])
@@ -387,16 +696,16 @@ model SaasPlan {
 }
 
 model TenantSubscription {
-  id                        Int                @id @default(autoincrement())
-  tenantId                  Int                @unique
-  planId                    Int
-  status                    SubscriptionStatus @default(ACTIVE)
-  startsAt                  DateTime           @default(now())
-  expiresAt                 DateTime?
-  canceledAt                DateTime?
-  createdAt                 DateTime           @default(now())
-  updatedAt                 DateTime           @updatedAt
-  deletedAt                 DateTime?
+  id         Int                @id @default(autoincrement())
+  tenantId   Int                @unique
+  planId     Int
+  status     SubscriptionStatus @default(ACTIVE)
+  startsAt   DateTime           @default(now())
+  expiresAt  DateTime?
+  canceledAt DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  deletedAt  DateTime?
 
   tenant Tenant   @relation(fields: [tenantId], references: [id])
   plan   SaasPlan @relation(fields: [planId], references: [id])
@@ -409,13 +718,31 @@ model TenantSubscription {
 
 model PlatformOperationLog {
   id             Int                     @id @default(autoincrement())
+  eventId        String?                 @unique
   platformUserId Int?
   username       String?
+  actorDomain    ActorDomain             @default(PLATFORM)
+  requestId      String?
+  traceId        String?
   action         PlatformOperationAction
+  semanticAction String?
+  source         String?
   module         String?
   targetId       String?
+  targetType     String?
   description    String?
   requestBody    String?
+  beforeValue    Json?
+  afterValue     Json?
+  diff           Json?
+  truncated      Boolean                 @default(false)
+  originalBytes  Int?
+  ip             String?
+  userAgent      String?
+  method         String?
+  path           String?
+  statusCode     Int?
+  duration       Int?
   success        Boolean                 @default(true)
   error          String?
   createdAt      DateTime                @default(now())
@@ -424,7 +751,33 @@ model PlatformOperationLog {
 
   @@index([platformUserId])
   @@index([createdAt])
+  @@index([requestId])
+  @@index([traceId])
   @@index([module])
+}
+
+model PlatformLoginLog {
+  id             Int          @id @default(autoincrement())
+  eventId        String       @unique @default(uuid())
+  platformUserId Int?
+  username       String?
+  actorDomain    ActorDomain  @default(PLATFORM)
+  requestId      String?
+  traceId        String?
+  type           LoginLogType
+  ip             String?
+  userAgent      String?
+  success        Boolean      @default(true)
+  reasonCode     String?
+  message        String?
+  createdAt      DateTime     @default(now())
+
+  platformUser PlatformUser? @relation(fields: [platformUserId], references: [id], onDelete: SetNull)
+
+  @@index([platformUserId])
+  @@index([createdAt])
+  @@index([requestId])
+  @@index([traceId])
 }
 
 // ==================== 枚举 ====================
@@ -445,6 +798,42 @@ enum LoginLogType {
   LOGOUT
   REFRESH
   REGISTER
+  LOCK
+  UNLOCK
+  RISK_REJECTED
+}
+
+enum ActorDomain {
+  TENANT
+  PLATFORM
+  SYSTEM
+  ANONYMOUS
+}
+
+enum LogProcessStatus {
+  OPEN
+  PROCESSING
+  RESOLVED
+  IGNORED
+}
+
+enum AlertLifecycle {
+  FIRING
+  RESOLVED
+  ACKNOWLEDGED
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  DEAD
+}
+
+enum RetentionRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
 }
 
 enum TenantStatus {

@@ -28,6 +28,15 @@ describe('tenant Prisma operation transformer', () => {
       'OperationLog',
       'LoginLog',
       'UploadRecord',
+      'ApiAccessLog',
+      'ApiErrorLog',
+      'FrontendErrorLog',
+      'JobExecutionLog',
+      'AlertEvent',
+      'AuditOutbox',
+      'LogDeadLetter',
+      'LogArchiveManifest',
+      'LogRetentionRun',
     ]);
   });
 

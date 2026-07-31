@@ -187,4 +187,27 @@ describe('TenantRelationPolicy', () => {
       where: { id: { in: [30, 31] }, tenantId: 7, deletedAt: null },
     });
   });
+
+  it('validates user references carried by observability records', async () => {
+    await policy.validate({
+      model: 'ApiErrorLog',
+      operation: 'create',
+      tenantId: 7,
+      args: { data: { userId: 20, processedByUserId: 21 } },
+    });
+
+    expect(counts.user).toHaveBeenCalledWith({
+      where: { id: { in: [20, 21] }, tenantId: 7, deletedAt: null },
+    });
+
+    counts.user.mockResolvedValueOnce(0);
+    await expect(
+      policy.validate({
+        model: 'AuditOutbox',
+        operation: 'create',
+        tenantId: 7,
+        args: { data: { actorId: 99 } },
+      }),
+    ).rejects.toThrow('关联数据不存在或不属于当前租户');
+  });
 });

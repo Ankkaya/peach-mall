@@ -1,20 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { TenantRelationValidationInput } from './tenant-relation-policy';
+import {
+  TENANT_RELATION_POLICY_MODELS,
+  type TenantRelationValidationInput,
+} from './tenant-relation-policy';
 
-export const TENANT_SCOPED_MODELS = [
-  'User',
-  'Role',
-  'Menu',
-  'TenantMenuGrant',
-  'RoleMenuGrant',
-  'SystemSetting',
-  'DictionaryType',
-  'DictionaryItem',
-  'OperationLog',
-  'LoginLog',
-  'UploadRecord',
-] as const;
+export const TENANT_SCOPED_MODELS = TENANT_RELATION_POLICY_MODELS;
 
 export type TenantScopedModel = (typeof TENANT_SCOPED_MODELS)[number];
 

@@ -201,6 +201,76 @@ describePostgres('tenant isolation against PostgreSQL', () => {
     });
   });
 
+  it('scopes nullable actor-domain observability rows to the active tenant', async () => {
+    const now = new Date();
+    const requestA = `${uniquePrefix}:access:a`;
+    const requestB = `${uniquePrefix}:access:b`;
+    const requestGlobal = `${uniquePrefix}:access:global`;
+    await prisma.apiAccessLog.createMany({
+      data: [
+        {
+          actorDomain: 'SYSTEM',
+          tenantId: ids.tenantA,
+          requestId: requestA,
+          route: '/integration/observability',
+          method: 'GET',
+          statusCode: 200,
+          duration: 1,
+          startedAt: now,
+          endedAt: now,
+        },
+        {
+          actorDomain: 'SYSTEM',
+          tenantId: ids.tenantB,
+          requestId: requestB,
+          route: '/integration/observability',
+          method: 'GET',
+          statusCode: 200,
+          duration: 1,
+          startedAt: now,
+          endedAt: now,
+        },
+        {
+          actorDomain: 'SYSTEM',
+          requestId: requestGlobal,
+          route: '/integration/observability',
+          method: 'GET',
+          statusCode: 200,
+          duration: 1,
+          startedAt: now,
+          endedAt: now,
+        },
+      ],
+    });
+
+    const visible = await tenantContext.run({ tenantId: ids.tenantA }, () =>
+      tenantPrisma.apiAccessLog.findMany({
+        where: { requestId: { startsWith: `${uniquePrefix}:access:` } },
+      }),
+    );
+    expect(visible.map((row) => row.requestId)).toEqual([requestA]);
+
+    const created = await tenantContext.run({ tenantId: ids.tenantA }, () =>
+      tenantPrisma.apiAccessLog.create({
+        data: {
+          actorDomain: 'TENANT',
+          requestId: `${uniquePrefix}:access:injected`,
+          route: '/integration/observability',
+          method: 'POST',
+          statusCode: 201,
+          duration: 2,
+          startedAt: now,
+          endedAt: now,
+        },
+      }),
+    );
+    expect(created.tenantId).toBe(ids.tenantA);
+
+    expect(
+      (tenantPrisma as unknown as Record<string, unknown>).platformLoginLog,
+    ).toBeUndefined();
+  });
+
   it('rejects cross-tenant relations and leaves every existing association unchanged', async () => {
     await expect(
       tenantContext.run({ tenantId: ids.tenantA }, async () =>
@@ -305,6 +375,9 @@ function canReachDatabase(connectionString: string): boolean {
 }
 
 async function cleanupOwnRecords(prisma: PrismaService, uniquePrefix: string) {
+  await prisma.apiAccessLog.deleteMany({
+    where: { requestId: { startsWith: uniquePrefix } },
+  });
   await prisma.platformOperationLog.deleteMany({
     where: { targetId: { startsWith: uniquePrefix } },
   });
