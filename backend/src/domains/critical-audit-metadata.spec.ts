@@ -14,6 +14,7 @@ function metadata(controller: { prototype: Record<string, unknown> }, method: st
 
 describe('critical audit controller metadata', () => {
   it.each([
+    [UsersController, 'updateCurrentUser', 'UPDATE_OWN_PROFILE', 'users', 'User'],
     [UsersController, 'resetPassword', 'RESET_PASSWORD', 'users', 'User'],
     [UsersController, 'assignRoles', 'ASSIGN_ROLES', 'users', 'User'],
     [RolesController, 'assignMenus', 'UPDATE_ROLE_GRANTS', 'roles', 'Role'],

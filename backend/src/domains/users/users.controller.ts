@@ -51,6 +51,7 @@ export class UsersController {
   }
 
   @Patch('me')
+  @Audit({ module: 'users', action: LogAction.UPDATE, semanticAction: 'UPDATE_OWN_PROFILE', targetType: 'User', captureDiff: true, critical: true, excludePaths: ['password'] })
   @ApiOperation({ summary: '更新当前登录用户信息' })
   updateCurrentUser(@Request() req, @Body() dto: UpdateCurrentUserDto) {
     return this.usersService.update(req.user.userId, dto);
