@@ -10,6 +10,7 @@ describe('TenantBootstrapService', () => {
     const tx = {
       tenant: {
         create: jest.fn().mockResolvedValue(createdTenant),
+        update: jest.fn().mockResolvedValue({ ...createdTenant, ownerUserId: 1 }),
         findFirst: jest.fn().mockResolvedValue({
           ...createdTenant,
           subscription: null,
@@ -90,6 +91,10 @@ describe('TenantBootstrapService', () => {
       }),
       expect.any(Function),
     );
+    expect(tx.tenant.update).toHaveBeenCalledWith({
+      where: { id: 2 },
+      data: { ownerUserId: 1 },
+    });
 
     hashSpy.mockRestore();
   });

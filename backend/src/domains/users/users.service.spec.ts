@@ -181,4 +181,15 @@ describe('UsersService.update avatarUrl', () => {
     expect(prisma.user.findMany).not.toHaveBeenCalled();
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
+
+  it('rejects assigning roles to the tenant owner', async () => {
+    const { service, prisma } = createService();
+    prisma.getTenantOwnerId.mockResolvedValue(7);
+
+    await expect(service.assignRoles(7, [1, 2])).rejects.toThrow(
+      '租户所有者禁止重新分配角色',
+    );
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
 });

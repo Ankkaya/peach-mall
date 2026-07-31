@@ -290,6 +290,7 @@ export class UsersService {
 
   // 为用户分配角色
   async assignRoles(userId: number, roleIds: number[]) {
+    await this.assertNotTenantOwnerForRoleAssignment(userId);
     const user = await this.prisma.user.findFirst({
       where: this.prisma.withTenantWhere({
         id: userId,
@@ -447,6 +448,13 @@ export class UsersService {
     const ownerUserId = await this.prisma.getTenantOwnerId();
     if (ownerUserId !== null && userIds.includes(ownerUserId)) {
       throw new ConflictException('租户所有者不能删除');
+    }
+  }
+
+  private async assertNotTenantOwnerForRoleAssignment(userId: number): Promise<void> {
+    const ownerUserId = await this.prisma.getTenantOwnerId();
+    if (ownerUserId === userId) {
+      throw new ConflictException('租户所有者禁止重新分配角色');
     }
   }
 

@@ -12,7 +12,12 @@
     </n-drawer-content>
   </n-drawer>
 
-  <n-modal v-model:show="formVisible" preset="card" :title="editingId ? '编辑租户管理员' : '新增租户管理员'" class="max-w-xl">
+  <n-modal
+    v-model:show="formVisible"
+    preset="card"
+    :title="editingId ? '编辑租户管理员' : '新增租户管理员'"
+    :style="formModalStyle"
+  >
     <n-form ref="formRef" :model="form" :rules="rules" label-width="100px">
       <n-form-item label="用户名" path="username">
         <n-input v-model:value="form.username" :disabled="!!editingId" autocomplete="username" />
@@ -32,7 +37,12 @@
     </template>
   </n-modal>
 
-  <n-modal v-model:show="passwordVisible" preset="card" title="重置租户管理员密码" class="max-w-lg">
+  <n-modal
+    v-model:show="passwordVisible"
+    preset="card"
+    title="重置租户管理员密码"
+    :style="passwordModalStyle"
+  >
     <n-form ref="passwordFormRef" :model="passwordForm" :rules="passwordRules" label-width="90px">
       <n-form-item label="新密码" path="password">
         <n-input v-model:value="passwordForm.password" type="password" show-password-on="click" autocomplete="new-password" />
@@ -82,6 +92,8 @@ const formRef = ref<FormInst>()
 const passwordFormRef = ref<FormInst>()
 const form = reactive({ username: '', password: '', name: '', email: '', isEnabled: true })
 const passwordForm = reactive({ password: '' })
+const formModalStyle = { width: '560px', maxWidth: 'calc(100vw - 32px)' }
+const passwordModalStyle = { width: '480px', maxWidth: 'calc(100vw - 32px)' }
 
 const rules: FormRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }, { min: 3, message: '用户名至少3位', trigger: 'blur' }],

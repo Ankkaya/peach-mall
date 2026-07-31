@@ -114,7 +114,7 @@ const createColumns = (): DataTableColumns<User> => autoFitTableColumns([
     key: 'actions',
     render: row => {
       const actions: VNode[] = []
-      if (authStore.hasPermission('system:user:assign-roles')) {
+      if (authStore.hasPermission('system:user:assign-roles') && !row.isTenantOwner) {
         actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openRole(row) }, { default: () => '分配角色' }))
       }
       if (authStore.hasPermission('system:user:update')) {
@@ -169,6 +169,10 @@ const {
 })
 
 function openRole(user: User) {
+  if (user.isTenantOwner) {
+    message.warning('租户所有者禁止重新分配角色')
+    return
+  }
   activeUser.value = user
   roleVisible.value = true
 }
