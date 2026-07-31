@@ -18,9 +18,12 @@ import { MinioModule } from './infrastructure/minio/minio.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { AppController } from './app.controller';
+import { ObservabilityCoreModule } from './common/observability/observability-core.module';
+import { RequestContextMiddleware } from './common/observability/request-context.middleware';
 
 @Module({
   imports: [
+    ObservabilityCoreModule,
     ScheduleModule.forRoot(),
     TenantModule,
     PrismaModule,
@@ -43,6 +46,6 @@ import { AppController } from './app.controller';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(TenantMiddleware).forRoutes('*');
+    consumer.apply(RequestContextMiddleware, TenantMiddleware).forRoutes('*');
   }
 }

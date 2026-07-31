@@ -20,6 +20,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
 import { TenantPrismaService } from './infrastructure/prisma/tenant-prisma.service';
 import { TenancyConfigService } from './common/tenant/tenancy-config.service';
+import { StructuredLoggerService } from './common/observability/structured-logger.service';
 
 function isTruthyEnv(value: string | undefined, defaultValue = false): boolean {
   if (value === undefined || value === '') {
@@ -71,12 +72,19 @@ function validateRuntimeEnv(): void {
 }
 
 async function bootstrap() {
+  validateRuntimeEnv();
+
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
+  app.useLogger(app.get(StructuredLoggerService));
+  app.flushLogs();
+
   const logger = new Logger('Bootstrap');
   logger.log('========================================');
   logger.log('🚀 应用程序启动中...');
   logger.log('========================================');
-
-  validateRuntimeEnv();
 
   // 打印数据库连接信息（隐藏密码）
   const dbUrl = process.env.DATABASE_URL;
@@ -87,9 +95,6 @@ async function bootstrap() {
     logger.error('❌ 未配置 DATABASE_URL 环境变量，请检查 backend/.env、.env.development 或系统环境变量');
   }
 
-  const app = await NestFactory.create(AppModule, {
-    rawBody: true,
-  });
   const tenancyConfig = app.get(TenancyConfigService);
   logger.log(
     tenancyConfig.isSingle()
