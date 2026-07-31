@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { findPlatformMenuTrail } from './platform-navigation.ts'
-
-const platformLayoutSource = readFileSync(
-  new URL('../views/platform/layout/index.vue', import.meta.url),
-  'utf8',
-)
+import { PLATFORM_NAVIGATION, findPlatformMenuTrail } from './platform-navigation.ts'
 const platformMenusPageSource = readFileSync(
   new URL('../views/platform/menus/index.vue', import.meta.url),
   'utf8',
@@ -37,14 +32,11 @@ test('returns an empty trail when the path is not in the platform menu tree', ()
 })
 
 test('places platform menu management under platform system management', () => {
-  assert.match(
-    platformLayoutSource,
-    /title:\s*'系统管理'[\s\S]*path:\s*'\/platform\/menus'/,
-  )
-  assert.doesNotMatch(
-    platformLayoutSource,
-    /title:\s*'租户运营'[\s\S]*path:\s*'\/platform\/menus'/,
-  )
+  const systemGroup = PLATFORM_NAVIGATION.find(item => item.key === 'platform-system')
+  const tenantGroup = PLATFORM_NAVIGATION.find(item => item.key === 'tenant-operations')
+
+  assert.ok(systemGroup.children.some(item => item.path === '/platform/menus'))
+  assert.equal(tenantGroup.children.some(item => item.path === '/platform/menus'), false)
 })
 
 test('does not expose a tenant selector on the global platform menu page', () => {

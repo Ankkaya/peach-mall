@@ -1,14 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore, usePlatformAuthStore } from '@/store'
 import { APP_TITLE } from '@/constants/app'
-
-const PLATFORM_HOME_CANDIDATES = [
-  { path: '/platform/tenants', permission: 'platform:tenant:view' },
-  { path: '/platform/accounts', permission: 'platform:account:view' },
-  { path: '/platform/menus', permission: 'platform:menu:view' },
-  { path: '/platform/plans', permission: 'platform:plan:view' },
-  { path: '/platform/subscriptions', permission: 'platform:subscription:view' },
-]
+import { PLATFORM_LOG_ROUTES, findFirstPlatformHome } from './platform-log-routes'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -183,7 +176,8 @@ const router = createRouter({
           name: 'platform-subscriptions',
           component: () => import('@/views/platform/subscriptions/index.vue'),
           meta: { platform: true, title: '订阅管理', permission: 'platform:subscription:view' }
-        }
+        },
+        ...PLATFORM_LOG_ROUTES,
       ]
     },
     {
@@ -225,9 +219,9 @@ router.beforeEach(async (to, _from, next) => {
 
     const permission = to.meta.permission as string | string[] | undefined
     if (!platformAuthStore.hasPermission(permission)) {
-      const fallback = PLATFORM_HOME_CANDIDATES.find(item => platformAuthStore.hasPermission(item.permission))
-      if (fallback && fallback.path !== to.path) {
-        next({ path: fallback.path })
+      const fallback = findFirstPlatformHome(permission => platformAuthStore.hasPermission(permission))
+      if (fallback && fallback !== to.path) {
+        next({ path: fallback })
         return
       }
       next(false)

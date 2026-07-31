@@ -84,12 +84,18 @@ import { NIcon, useMessage } from 'naive-ui'
 import type { MenuOption } from 'naive-ui'
 import {
   AppsOutline,
+  AlertCircleOutline,
+  ArchiveOutline,
   BusinessOutline,
   ChevronDownOutline,
+  DocumentTextOutline,
+  LogInOutline,
+  NotificationsOutline,
   PeopleOutline,
   MenuOutline,
   PersonOutline,
   PricetagsOutline,
+  PulseOutline,
   ReceiptOutline,
   SettingsOutline,
 } from '@vicons/ionicons5'
@@ -99,7 +105,10 @@ import { useThemeStore } from '@/store/modules/theme'
 import { localStg } from '@/utils/storage'
 import { APP_TITLE } from '@/constants/app'
 import {
+  PLATFORM_NAVIGATION,
   findPlatformMenuTrail,
+  filterPlatformNavigation,
+  type PlatformNavigationIcon,
   type PlatformNavigationItem,
 } from '@/utils/platform-navigation'
 
@@ -126,54 +135,32 @@ const sidebarWidth = computed(() => (
   sidebarCollapsed.value ? sidebarCollapsedWidth : sidebarExpandedWidth
 ))
 
-const platformMenus: PlatformMenu[] = [
-  {
-    title: '系统管理',
-    key: 'platform-system',
-    icon: SettingsOutline,
-    children: [
-      {
-        title: '平台账号',
-        path: '/platform/accounts',
-        permission: 'platform:account:view',
-        icon: PersonOutline,
-      },
-      {
-        title: '菜单管理',
-        path: '/platform/menus',
-        permission: 'platform:menu:view',
-        icon: MenuOutline,
-      },
-    ],
-  },
-  {
-    title: '租户运营',
-    key: 'tenant-operations',
-    icon: BusinessOutline,
-    children: [
-      {
-        title: '租户管理',
-        path: '/platform/tenants',
-        permission: 'platform:tenant:view',
-        icon: PeopleOutline,
-      },
-      {
-        title: '套餐管理',
-        path: '/platform/plans',
-        permission: 'platform:plan:view',
-        icon: PricetagsOutline,
-      },
-      {
-        title: '订阅管理',
-        path: '/platform/subscriptions',
-        permission: 'platform:subscription:view',
-        icon: ReceiptOutline,
-      },
-    ],
-  },
-]
+const navigationIcons: Record<PlatformNavigationIcon, Component> = {
+  settings: SettingsOutline,
+  person: PersonOutline,
+  menu: MenuOutline,
+  business: BusinessOutline,
+  people: PeopleOutline,
+  pricing: PricetagsOutline,
+  receipt: ReceiptOutline,
+  logs: PulseOutline,
+  audit: DocumentTextOutline,
+  login: LogInOutline,
+  error: AlertCircleOutline,
+  alert: NotificationsOutline,
+  archive: ArchiveOutline,
+}
 
-const defaultExpandedMenuKeys = ['platform-system', 'tenant-operations']
+function toPlatformMenu(item: PlatformNavigationItem<PlatformNavigationIcon>): PlatformMenu {
+  return {
+    ...item,
+    icon: navigationIcons[item.icon ?? 'menu'],
+    children: item.children?.map(toPlatformMenu),
+  }
+}
+
+const platformMenus: PlatformMenu[] = PLATFORM_NAVIGATION.map(toPlatformMenu)
+const defaultExpandedMenuKeys = ['platform-system', 'tenant-operations', 'platform-logs']
 
 const user = computed(() => platformAuthStore.user)
 const activeMenu = computed(() => route.path)
@@ -200,29 +187,23 @@ const renderIcon = (icon: Component) => {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const canShowMenu = (menu: PlatformMenu): boolean => {
-  if (menu.children?.length) {
-    return menu.children.some(canShowMenu)
-  }
-  return platformAuthStore.hasPermission(menu.permission)
-}
-
-const mapMenuToOption = (menu: PlatformMenu): MenuOption => {
+const mapMenuToOption = (menu: PlatformNavigationItem<Component>): MenuOption => {
   const children = menu.children
-    ?.filter(canShowMenu)
-    .map(mapMenuToOption)
+    ?.map(mapMenuToOption)
 
   return {
     label: menu.title,
     key: menu.path || menu.key || menu.title,
-    icon: renderIcon(menu.icon),
+    icon: renderIcon(menu.icon ?? MenuOutline),
     children: children?.length ? children : undefined,
   }
 }
 
 const menuOptions = computed<MenuOption[]>(() => {
-  return platformMenus
-    .filter(canShowMenu)
+  return filterPlatformNavigation(
+    platformMenus,
+    permission => platformAuthStore.hasPermission(permission),
+  )
     .map(mapMenuToOption)
 })
 

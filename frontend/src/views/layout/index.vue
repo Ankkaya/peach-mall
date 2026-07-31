@@ -195,6 +195,7 @@ import { localStg } from '@/utils/storage'
 import { resolveFileUrl } from '@/utils/file-url'
 import { getTenantId, normalizeTenantId, setTenantId } from '@/utils/tenant'
 import { updateCurrentUser } from '@/api/user'
+import { isTenantNavigationPath } from '@/utils/platform-navigation'
 
 interface BreadcrumbItem {
   title: string
@@ -347,7 +348,9 @@ const mapMenuToOption = (menu: Menu): MenuOption => {
   }
 }
 
-const isVisibleMenu = (menu: Menu) => !menu.hidden && menu.type !== 'button'
+const isVisibleMenu = (menu: Menu) => (
+  !menu.hidden && menu.type !== 'button' && isTenantNavigationPath(menu.path)
+)
 
 // 动态菜单选项
 const menuOptions = computed<MenuOption[]>(() => {
