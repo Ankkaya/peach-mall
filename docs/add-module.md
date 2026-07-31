@@ -396,6 +396,27 @@ const modules = import.meta.glob('../views/**/index.vue');
 | 文件上传 | 使用 `MinioService` 上传，存 objectKey 到数据库 |
 | 图标 | 菜单/分类的 icon 字段存 Iconify 格式（如 `material-symbols:xxx`） |
 
+## 8. 新模块的日志、指标与追踪契约
+
+所有会改变业务状态、权限、密码、租户边界或导出数据的 service 方法都要补语义审计：
+
+```typescript
+@Audit({ action: 'brand.create', targetType: 'Brand', captureDiff: true })
+create(dto: CreateBrandDto) { /* ... */ }
+```
+
+- 通过 `AuditEventFactory` 生成稳定 `eventId`，由 `AuditDeliveryService` 投递；关键授权、密码和跨租户动作在事务内调用 `AuditOutboxService`。
+- 使用 `MetricsService` 的固定低基数标签（module、action、jobName、status class、bounded error class）；禁止把 tenantId、userId、requestId、traceId、IP、原始 URL、目标 ID 或错误消息作为 label。
+- 从 `RequestContextService` 读取 requestId/traceId/spanId，日志只写 sanitizer 允许的摘要；敏感字段（密码、token、Authorization/Cookie、API key、密钥、私钥、证书、签名 URL、文件正文和项目配置的个人数据字段）必须在 DTO、异常、队列 payload、导出和上传 metadata 中被拒绝或脱敏。
+- 任务必须定义重试上限、幂等键和 dead letter 处理；恢复只能按 eventId 重放并保留原始失败审计。
+
+新增模块提交前运行：
+
+```bash
+corepack pnpm@10.26.2 --dir backend exec jest --runInBand src/common/observability
+node --test scripts/test-log-privacy.test.mjs scripts/verify-observability-docs.test.mjs
+```
+
 ---
 
 ## 常见问题

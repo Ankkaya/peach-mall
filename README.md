@@ -73,7 +73,7 @@ pnpm dev                   # http://localhost:5173
 - 前端管理后台: http://localhost:8080
 - 后端 API: http://localhost:3001
 - Swagger 文档: http://localhost:3001/api/docs
-- MinIO 控制台: http://localhost:9001 (minioadmin/minioadmin123)
+- MinIO 控制台: http://localhost:9001（登录信息由本地 `.env` 注入；不要使用默认凭据）
 
 **默认登录账号：** `admin` / `123456`
 
@@ -162,6 +162,19 @@ docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
 ```
 
 > 正式/测试环境的敏感值通过服务器 `.env` 文件注入，参考 `.env.example`。
+
+### 生产可观测性与运维
+
+生产外网入口固定为 `https://<服务器域名>/`，Grafana 固定为 `https://<服务器域名>/grafana/`；数据库、Redis、MinIO 和 Grafana 栈管理端口只在 Docker 内网开放。Grafana OSS 软件许可免费，但服务器、存储、流量和运维仍有成本。
+
+- [部署与升级](./docs/observability/deployment.md)
+- [Dashboard 与告警](./docs/observability/dashboards-alerts.md)
+- [隐私策略](./docs/observability/privacy-policy.md)
+- [审计与队列运维](./docs/observability/audit-operations.md)
+- [归档与恢复](./docs/observability/archive-restore-runbook.md)
+- [故障矩阵](./docs/observability/failure-runbook.md)
+- [容量规划](./docs/observability/capacity-planning.md)
+- [非破坏回滚](./docs/observability/rollback.md)
 
 ## 项目结构
 
