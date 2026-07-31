@@ -2,6 +2,8 @@ import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { OperationLogInterceptor } from './operation-log.interceptor';
+import { AUDIT_METADATA_KEY } from '../observability/audit/audit.types';
+import { EXCLUDE_AUDIT_LOG_KEY } from '../observability/metrics.controller';
 
 function createContext(request: Record<string, any>, response: Record<string, any> = {}) {
   return {
@@ -14,7 +16,7 @@ function createContext(request: Record<string, any>, response: Record<string, an
   } as any;
 }
 
-function createInterceptor(metadata?: Record<string, unknown>) {
+function createInterceptor(metadata?: Record<string, unknown>, excludeAudit = false) {
   const factory = { create: jest.fn((input, auditMetadata) => ({
     eventId: 'event-1',
     actorDomain: input.actorDomain,
@@ -29,7 +31,13 @@ function createInterceptor(metadata?: Record<string, unknown>) {
     occurredAt: '2026-07-31T00:00:00.000Z',
   })) };
   const delivery = { enqueue: jest.fn().mockResolvedValue({ acceptedBy: 'redis' }) };
-  const reflector = { getAllAndOverride: jest.fn().mockReturnValue(metadata) } as unknown as Reflector;
+  const reflector = {
+    getAllAndOverride: jest.fn((key) => {
+      if (key === EXCLUDE_AUDIT_LOG_KEY) return excludeAudit;
+      if (key === AUDIT_METADATA_KEY) return metadata;
+      return undefined;
+    }),
+  } as unknown as Reflector;
   const interceptor = new OperationLogInterceptor(
     reflector,
     factory as any,
@@ -104,6 +112,19 @@ describe('OperationLogInterceptor', () => {
     await lastValueFrom(interceptor.intercept(
       createContext({ method: 'POST', originalUrl: path }),
       { handle: () => of({ ok: true }) } as any,
+    ));
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('honors explicit audit exclusion metadata for public log intake endpoints', async () => {
+    const { interceptor, delivery } = createInterceptor(undefined, true);
+    await lastValueFrom(interceptor.intercept(
+      createContext({
+        method: 'POST',
+        originalUrl: '/api/observability/frontend-errors',
+        body: { message: 'must-not-enter-audit' },
+      }),
+      { handle: () => of({ accepted: true }) } as any,
     ));
     expect(delivery.enqueue).not.toHaveBeenCalled();
   });

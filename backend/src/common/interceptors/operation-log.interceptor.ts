@@ -16,6 +16,7 @@ import {
   AuditMetadata,
 } from '../observability/audit/audit.types';
 import { StructuredLoggerService } from '../observability/structured-logger.service';
+import { EXCLUDE_AUDIT_LOG_KEY } from '../observability/metrics.controller';
 
 @Injectable()
 export class OperationLogInterceptor implements NestInterceptor {
@@ -28,6 +29,12 @@ export class OperationLogInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (this.reflector.getAllAndOverride<boolean>(EXCLUDE_AUDIT_LOG_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ])) {
+      return next.handle();
+    }
     const request = context.switchToHttp().getRequest();
     const response = context.switchToHttp().getResponse();
     const path = this.getRequestPath(request);
