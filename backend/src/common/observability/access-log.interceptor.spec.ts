@@ -1,5 +1,6 @@
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { AccessLogInterceptor, normalizeHttpRoute } from './access-log.interceptor';
+import { SensitiveDataSanitizer } from './sensitive-data-sanitizer';
 
 function httpContext(request: any, response: any = { statusCode: 200 }) {
   return {
@@ -110,5 +111,46 @@ describe('AccessLogInterceptor', () => {
   it('normalizes dynamic fallback routes without retaining raw ids', () => {
     expect(normalizeHttpRoute({ originalUrl: '/api/users/42/orders/550e8400-e29b-41d4-a716-446655440000?q=x' }))
       .toBe('/api/users/:id/orders/:id');
+  });
+
+  it.each([
+    ['/api/files/upload', 'application/json'],
+    ['/api/upload-records/42', 'application/json'],
+    ['/api/imports', 'multipart/form-data; boundary=jest'],
+  ])('omits file bodies from structured logs for %s (%s)', async (path, contentType) => {
+    const safeLogger = { log: jest.fn(), warn: jest.fn() };
+    const interceptor = new AccessLogInterceptor(
+      accessLogs as any,
+      requestContext as any,
+      new SensitiveDataSanitizer(),
+      safeLogger as any,
+      reflector as any,
+    );
+    const rawFileCanary = 'file-body-canary-base64-AAECAwQ=';
+    const signedUrlCanary = 'signed-url-canary-secret';
+    const tokenCanary = 'params-token-canary-secret';
+
+    await lastValueFrom(interceptor.intercept(httpContext({
+      method: 'POST',
+      originalUrl: path,
+      headers: { 'content-type': contentType },
+      body: { data: rawFileCanary },
+      query: { signedUrl: `https://minio.invalid/object?signature=${signedUrlCanary}` },
+      params: { token: tokenCanary },
+      requestId: 'request-1',
+    }), { handle: () => of({ accepted: true }) }));
+
+    expect(accessLogs.enqueue).toHaveBeenCalledWith(expect.not.objectContaining({
+      body: expect.anything(),
+    }));
+    expect(safeLogger.log).toHaveBeenCalledWith(expect.objectContaining({
+      body: '[OMITTED FILE BODY]',
+      query: { signedUrl: '[REDACTED]' },
+      params: { token: '[REDACTED]' },
+    }));
+    const serialized = JSON.stringify(safeLogger.log.mock.calls);
+    expect(serialized).not.toContain(rawFileCanary);
+    expect(serialized).not.toContain(signedUrlCanary);
+    expect(serialized).not.toContain(tokenCanary);
   });
 });

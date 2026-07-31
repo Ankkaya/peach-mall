@@ -30,6 +30,11 @@ const EXCLUDED_PATHS = [
   /^\/?system-logs(?:\/|$)/,
   /^\/?platform\/logs(?:\/|$)/,
 ];
+const OMITTED_FILE_BODY = '[OMITTED FILE BODY]';
+const FILE_BODY_PATHS = [
+  /^\/?files(?:\/|$)/,
+  /^\/?upload-records(?:\/|$)/,
+];
 
 @Injectable()
 export class AccessLogInterceptor implements NestInterceptor {
@@ -100,7 +105,7 @@ export class AccessLogInterceptor implements NestInterceptor {
         ...record,
         params: request.params,
         query: request.query,
-        body: request.body,
+        body: structuredEventBody(request, route),
       });
       this.logger.log(event);
     } catch (observabilityError) {
@@ -125,6 +130,15 @@ export class AccessLogInterceptor implements NestInterceptor {
       ? undefined
       : safeOptionalString(this.sanitizer.sanitize(bounded), maxLength);
   }
+}
+
+function structuredEventBody(request: any, route: string): unknown {
+  const path = String(route || '').replace(/^\/api(?=\/|$)/, '');
+  const contentType = String(firstHeader(request.headers?.['content-type']) || '').toLowerCase();
+  const isFileRoute = FILE_BODY_PATHS.some((pattern) => pattern.test(path));
+  const isFileContentType = contentType.startsWith('multipart/form-data')
+    || contentType.startsWith('application/octet-stream');
+  return isFileRoute || isFileContentType ? OMITTED_FILE_BODY : request.body;
 }
 
 export function normalizeHttpRoute(request: any): string {
