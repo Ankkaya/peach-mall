@@ -23,9 +23,14 @@ services:
       DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?正式环境必须设置 MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?正式环境必须设置 MINIO_SECRET_KEY}
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      INTERNAL_METRICS_TOKEN: ${INTERNAL_METRICS_TOKEN:?正式环境必须设置 INTERNAL_METRICS_TOKEN}
+      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?正式环境必须设置 GRAFANA_WEBHOOK_TOKEN}
       ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:?正式环境必须设置 CORS_ORIGINS}
     restart: always
+    ports: !override []
     deploy:
       resources:
         limits:
@@ -38,6 +43,13 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_MODE: production
+        VITE_FARO_ENABLED: "true"
+        VITE_FARO_URL: /collect/faro
+        VITE_FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?正式环境必须设置 FARO_ALLOWED_ORIGINS}
+        VITE_GRAFANA_BASE_URL: /grafana/
+        VITE_GRAFANA_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?正式环境必须设置 FARO_ALLOWED_ORIGINS}
+    environment:
+      FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?正式环境必须设置 FARO_ALLOWED_ORIGINS}
     restart: always
     deploy:
       resources:
@@ -49,12 +61,52 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?正式环境必须设置 MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?正式环境必须设置 MINIO_ROOT_PASSWORD}
-    # 正式环境不暴露 MinIO 控制台到外部
-    ports: !override
-      - "9000:9000"
+    # 正式环境只允许应用和内部 Prometheus 通过 Docker 网络访问。
+    ports: !override []
     restart: always
 
   redis:
     container_name: platform-prod-redis
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?正式环境必须设置 REDIS_PASSWORD}
+    ports: !override []
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?正式环境必须设置 GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?正式环境必须设置 GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:?正式环境必须设置 GRAFANA_DOMAIN}
+      GF_SERVER_ROOT_URL: ${PUBLIC_BASE_URL:?正式环境必须设置 PUBLIC_BASE_URL}/grafana/
+      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?正式环境必须设置 GRAFANA_WEBHOOK_TOKEN}
+    restart: always
+
+  alloy:
+    environment:
+      DEPLOYMENT_ENVIRONMENT: production
+    restart: always
+
+  loki:
+    restart: always
+
+  tempo:
+    restart: always
+
+  prometheus:
+    restart: always
+
+  postgres-exporter:
+    environment:
+      DATA_SOURCE_NAME: postgresql://postgres:${DB_PASSWORD:?正式环境必须设置 DB_PASSWORD}@db:5432/platform_db?sslmode=disable
+    restart: always
+
+  redis-exporter:
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?正式环境必须设置 REDIS_PASSWORD}
+    restart: always
+
+  node-exporter:
+    restart: always
+
+  cadvisor:
+    restart: always

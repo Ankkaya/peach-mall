@@ -1,0 +1,16 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: platform-backend
+    receivers:
+      - uid: platform-backend-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://backend:3001/internal/observability/grafana-alerts
+          httpMethod: POST
+          maxAlerts: 100
+          httpHeaderName1: X-Observability-Webhook-Token
+        secureFields:
+          httpHeaderValue1: $GRAFANA_WEBHOOK_TOKEN

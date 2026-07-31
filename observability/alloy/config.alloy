@@ -1,0 +1,147 @@
+logging {
+  level  = "info"
+  format = "json"
+}
+
+// Application OTLP receiver. None of these listeners are published to the host.
+otelcol.receiver.otlp "application" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    logs    = [otelcol.processor.resource.safe_defaults.input]
+    metrics = [otelcol.processor.resource.safe_defaults.input]
+    traces  = [otelcol.processor.resource.safe_defaults.input]
+  }
+}
+
+// Only stable resource attributes are added. Request, trace, user, tenant and URL
+// identifiers remain event fields and never become metric or Loki stream labels.
+otelcol.processor.resource "safe_defaults" {
+  attributes {
+    action = "insert"
+    key    = "service.namespace"
+    value  = "platform-template"
+  }
+
+  attributes {
+    action = "upsert"
+    key    = "deployment.environment"
+    value  = sys.env("DEPLOYMENT_ENVIRONMENT")
+  }
+
+  output {
+    logs    = [otelcol.processor.batch.application.input]
+    metrics = [otelcol.processor.batch.application.input]
+    traces  = [otelcol.processor.batch.application.input]
+  }
+}
+
+otelcol.processor.batch "application" {
+  timeout         = "2s"
+  send_batch_size = 512
+
+  output {
+    logs    = [otelcol.exporter.loki.application.input]
+    metrics = [otelcol.exporter.prometheus.application.input]
+    traces  = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.loki "application" {
+  forward_to = [loki.write.default.receiver]
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+otelcol.exporter.prometheus "application" {
+  forward_to = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// Read-only Docker discovery collects JSON stdout from application and
+// infrastructure containers. IDs remain parsed fields, not stream labels.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+    replacement   = "$1"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.container_logs.receiver]
+}
+
+loki.process "container_logs" {
+  stage.json {
+    expressions = {
+      level     = "level",
+      service   = "service",
+      requestId = "requestId",
+      traceId   = "traceId",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      service = "",
+    }
+  }
+
+  stage.static_labels {
+    values = {
+      source = "docker",
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+// The browser reaches only Nginx's exact /collect/faro route. Alloy remains on
+// the internal network, so the edge proxy owns the production Origin policy.
+faro.receiver "frontend" {
+  server {
+    listen_address       = "0.0.0.0"
+    listen_port          = 12347
+    cors_allowed_origins = ["*"]
+  }
+
+  output {
+    logs   = [loki.write.default.receiver]
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}

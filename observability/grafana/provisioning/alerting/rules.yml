@@ -1,0 +1,3 @@
+# Task 14 adds the reviewed Grafana-managed alert groups.
+apiVersion: 1
+groups: []

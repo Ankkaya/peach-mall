@@ -14,6 +14,8 @@ ARG VITE_APP_ENV=production
 ARG VITE_APP_VERSION=unknown
 ARG VITE_OBSERVABILITY_TENANT_APP_ID=
 ARG VITE_OBSERVABILITY_PLATFORM_APP_ID=
+ARG VITE_GRAFANA_BASE_URL=
+ARG VITE_GRAFANA_ALLOWED_ORIGINS=
 ARG SOURCE_MAP_UPLOAD_ENABLED=false
 ARG SOURCE_MAP_MINIO_ENDPOINT=
 ARG SOURCE_MAP_MINIO_BUCKET=
@@ -30,5 +32,6 @@ RUN --mount=type=secret,id=source_map_minio_access_key \
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker-entrypoint.d/40-faro-origin-map.sh /docker-entrypoint.d/40-faro-origin-map.sh
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
