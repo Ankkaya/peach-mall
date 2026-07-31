@@ -4,6 +4,7 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+.superpowers/
 *.log
 backend/dist/
 frontend/dist/
