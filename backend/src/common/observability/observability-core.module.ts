@@ -11,9 +11,19 @@ import {
 } from './metrics.service';
 import { Registry } from 'prom-client';
 import { HttpMetricsInterceptor } from './http-metrics.interceptor';
+import { RedisModule } from '@/infrastructure/redis/redis.module';
+import { PrismaModule } from '@/infrastructure/prisma/prisma.module';
+import { OperationLogInterceptor } from '../interceptors/operation-log.interceptor';
+import { AuditEventFactory } from './audit/audit-event.factory';
+import { JsonDiffService } from './audit/json-diff.service';
+import { AuditDeliveryService } from './audit/audit-delivery.service';
+import { AuditWorker } from './audit/audit.worker';
+import { AuditOutboxService } from './audit/audit-outbox.service';
+import { AuditOutboxDispatcher } from './audit/audit-outbox.dispatcher';
 
 @Global()
 @Module({
+  imports: [RedisModule, PrismaModule],
   controllers: [MetricsController],
   providers: [
     RequestContextService,
@@ -29,6 +39,16 @@ import { HttpMetricsInterceptor } from './http-metrics.interceptor';
       provide: APP_INTERCEPTOR,
       useClass: HttpMetricsInterceptor,
     },
+    JsonDiffService,
+    AuditEventFactory,
+    AuditWorker,
+    AuditDeliveryService,
+    AuditOutboxService,
+    AuditOutboxDispatcher,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: OperationLogInterceptor,
+    },
   ],
   exports: [
     RequestContextService,
@@ -37,6 +57,10 @@ import { HttpMetricsInterceptor } from './http-metrics.interceptor';
     StructuredLoggerService,
     MetricsService,
     PROMETHEUS_REGISTRY,
+    JsonDiffService,
+    AuditEventFactory,
+    AuditDeliveryService,
+    AuditOutboxService,
   ],
 })
 export class ObservabilityCoreModule {}

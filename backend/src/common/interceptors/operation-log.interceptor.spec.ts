@@ -1,3 +1,5 @@
+import { HttpException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { OperationLogInterceptor } from './operation-log.interceptor';
 
@@ -12,101 +14,119 @@ function createContext(request: Record<string, any>, response: Record<string, an
   } as any;
 }
 
+function createInterceptor(metadata?: Record<string, unknown>) {
+  const factory = { create: jest.fn((input, auditMetadata) => ({
+    eventId: 'event-1',
+    actorDomain: input.actorDomain,
+    tenantId: input.tenantId,
+    requestId: input.requestId,
+    module: auditMetadata.module,
+    action: auditMetadata.action,
+    semanticAction: auditMetadata.semanticAction,
+    targetType: auditMetadata.targetType,
+    success: input.success,
+    statusCode: input.statusCode,
+    occurredAt: '2026-07-31T00:00:00.000Z',
+  })) };
+  const delivery = { enqueue: jest.fn().mockResolvedValue({ acceptedBy: 'redis' }) };
+  const reflector = { getAllAndOverride: jest.fn().mockReturnValue(metadata) } as unknown as Reflector;
+  const interceptor = new OperationLogInterceptor(
+    reflector,
+    factory as any,
+    delivery as any,
+    { getTenantId: jest.fn().mockReturnValue(7) } as any,
+    { error: jest.fn() } as any,
+  );
+  return { interceptor, factory, delivery };
+}
+
 describe('OperationLogInterceptor', () => {
-  it('records failed write operations with path, method, status and sanitized body', async () => {
-    const prisma = {
-      withTenantData: jest.fn((data) => ({ ...data, tenantId: 1 })),
-      operationLog: {
-        create: jest.fn().mockResolvedValue({}),
-      },
-    } as any;
-    const interceptor = new OperationLogInterceptor(prisma, {} as any);
+  it('awaits durable acceptance while preserving the exact controller result', async () => {
+    const { interceptor, delivery } = createInterceptor({
+      module: 'users', action: 'UPDATE', semanticAction: 'UPDATE_USER', targetType: 'user',
+    });
+    const result = { ok: true };
     const request = {
-      method: 'PATCH',
-      originalUrl: '/api/users/12?debug=true',
-      url: '/users/12?debug=true',
-      params: { id: '12' },
-      body: { name: 'A', password: 'secret' },
-      user: { userId: 1, username: 'admin' },
-      ip: '127.0.0.1',
-      headers: { 'user-agent': 'jest' },
+      method: 'PATCH', originalUrl: '/api/users/12', params: { id: '12' },
+      requestId: 'request-1', user: { userId: 9, username: 'admin' }, body: { name: 'A' },
     };
-    const error = Object.assign(new Error('boom'), {
-      status: 400,
-      response: { message: 'bad request' },
-    });
 
-    await expect(
-      lastValueFrom(
-        interceptor.intercept(
-          createContext(request, { statusCode: 400 }),
-          { handle: () => throwError(() => error) } as any,
-        ),
-      ),
-    ).rejects.toThrow('boom');
-
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(prisma.operationLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: 1,
-        username: 'admin',
-        module: 'user',
-        method: 'PATCH',
-        path: '/api/users/12',
-        statusCode: 400,
-        targetId: '12',
-        requestBody: JSON.stringify({ name: 'A', password: '***' }),
-        error: expect.stringContaining('boom'),
-      }),
-    });
+    await expect(lastValueFrom(interceptor.intercept(
+      createContext(request, { statusCode: 200 }),
+      { handle: () => of(result) } as any,
+    ))).resolves.toBe(result);
+    expect(delivery.enqueue).toHaveBeenCalledTimes(1);
   });
 
-  it('records platform write operations in platform operation logs without tenant scope', async () => {
-    const tenantPrisma = {
-      withTenantData: jest.fn((data) => ({ ...data, tenantId: 1 })),
-      operationLog: {
-        create: jest.fn().mockResolvedValue({}),
-      },
-    } as any;
-    const platformPrisma = {
-      platformOperationLog: {
-        create: jest.fn().mockResolvedValue({}),
-      },
-    } as any;
-    const interceptor = new OperationLogInterceptor(tenantPrisma, platformPrisma);
+  it('preserves the original error and records unknown errors as HTTP 500', async () => {
+    const { interceptor, factory } = createInterceptor();
+    const error = new Error('boom');
     const request = {
-      method: 'PATCH',
-      originalUrl: '/api/platform/tenants/2',
-      params: { id: '2' },
-      body: { name: 'Demo Tenant', adminPassword: 'secret' },
-      user: { userId: 9, username: 'platform_admin' },
-      ip: '127.0.0.1',
-      headers: { 'user-agent': 'jest' },
+      method: 'DELETE', originalUrl: '/api/users/12', requestId: 'request-2',
+      user: { userId: 9, username: 'admin' },
     };
 
-    await lastValueFrom(
-      interceptor.intercept(
-        createContext(request, { statusCode: 200 }),
-        { handle: () => of({ ok: true }) } as any,
-      ),
+    await expect(lastValueFrom(interceptor.intercept(
+      createContext(request, {}),
+      { handle: () => throwError(() => error) } as any,
+    ))).rejects.toBe(error);
+    expect(factory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, statusCode: 500, error }),
+      expect.any(Object),
     );
+  });
 
-    await new Promise((resolve) => setImmediate(resolve));
+  it('uses HttpException status and preserves the same exception object', async () => {
+    const { interceptor, factory } = createInterceptor();
+    const error = new HttpException('bad', 422);
+    const request = { method: 'POST', originalUrl: '/api/users', requestId: 'request-3' };
 
-    expect(tenantPrisma.withTenantData).not.toHaveBeenCalled();
-    expect(tenantPrisma.operationLog.create).not.toHaveBeenCalled();
-    expect(platformPrisma.platformOperationLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        platformUserId: 9,
-        username: 'platform_admin',
-        action: 'UPDATE',
-        module: 'tenant',
-        targetId: '2',
-        description: 'PATCH /api/platform/tenants/2',
-        requestBody: JSON.stringify({ name: 'Demo Tenant', adminPassword: '***' }),
-        success: true,
-      }),
+    await expect(lastValueFrom(interceptor.intercept(
+      createContext(request, {}),
+      { handle: () => throwError(() => error) } as any,
+    ))).rejects.toBe(error);
+    expect(factory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 422 }),
+      expect.any(Object),
+    );
+  });
+
+  it.each([
+    '/api/auth/login',
+    '/api/platform/auth/login',
+    '/api/files/upload',
+    '/api/system-logs/operation',
+    '/api/platform/logs/audit',
+    '/api/health',
+    '/internal/metrics',
+  ])('excludes %s', async (path) => {
+    const { interceptor, delivery } = createInterceptor();
+    await lastValueFrom(interceptor.intercept(
+      createContext({ method: 'POST', originalUrl: path }),
+      { handle: () => of({ ok: true }) } as any,
+    ));
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('does not enqueue critical audit because it must be transactionally appended to outbox', async () => {
+    const { interceptor, delivery } = createInterceptor({
+      module: 'users', action: 'UPDATE', semanticAction: 'RESET_PASSWORD',
+      targetType: 'user', critical: true,
     });
+    await lastValueFrom(interceptor.intercept(
+      createContext({ method: 'PATCH', originalUrl: '/api/users/12/password' }),
+      { handle: () => of({ ok: true }) } as any,
+    ));
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('does not let audit delivery or logging failure alter the business result or error', async () => {
+    const { interceptor, delivery } = createInterceptor();
+    delivery.enqueue.mockRejectedValue(new Error('all audit stores down'));
+    const result = { ok: true };
+    await expect(lastValueFrom(interceptor.intercept(
+      createContext({ method: 'PATCH', originalUrl: '/api/users/12' }),
+      { handle: () => of(result) } as any,
+    ))).resolves.toBe(result);
   });
 });

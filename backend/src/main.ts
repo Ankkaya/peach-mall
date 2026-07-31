@@ -16,10 +16,8 @@ import { PlatformAuthModule } from './domains/platform-auth/platform-auth.module
 import { PlatformAccountsModule } from './domains/platform-accounts/platform-accounts.module';
 import { SaasModule } from './domains/saas/saas.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
-import { OperationLogInterceptor } from './common/interceptors/operation-log.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
-import { TenantPrismaService } from './infrastructure/prisma/tenant-prisma.service';
 import { TenancyConfigService } from './common/tenant/tenancy-config.service';
 import { StructuredLoggerService } from './common/observability/structured-logger.service';
 
@@ -123,13 +121,6 @@ async function bootstrap() {
 
   // 全局异常过滤器
   app.useGlobalFilters(new HttpExceptionFilter());
-
-  // 全局操作审计拦截器
-  const platformPrismaService = app.get(PlatformPrismaService);
-  const tenantPrismaService = app.get(TenantPrismaService);
-  app.useGlobalInterceptors(
-    new OperationLogInterceptor(tenantPrismaService, platformPrismaService),
-  );
 
   const enableSwagger = isTruthyEnv(process.env.ENABLE_SWAGGER, process.env.NODE_ENV !== 'production');
   if (enableSwagger) {

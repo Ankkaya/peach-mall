@@ -76,15 +76,15 @@ describe('tenant Prisma architecture boundary', () => {
       resolve(process.cwd(), 'src/domains/saas/quota.service.ts'),
       'utf8',
     );
-    const operationLog = readFileSync(
-      resolve(process.cwd(), 'src/common/interceptors/operation-log.interceptor.ts'),
+    const auditWorker = readFileSync(
+      resolve(process.cwd(), 'src/common/observability/audit/audit.worker.ts'),
       'utf8',
     );
 
     expect(quotaService).toContain('TenantPrismaService');
     expect(quotaService).toContain('PlatformPrismaService');
-    expect(operationLog).toContain('TenantPrismaService');
-    expect(operationLog).toContain('PlatformPrismaService');
+    expect(auditWorker).toContain('TenantPrismaService');
+    expect(auditWorker).toContain('PlatformPrismaService');
   });
 
   it('does not export the unrestricted PrismaService from PrismaModule', () => {
