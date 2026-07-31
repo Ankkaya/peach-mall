@@ -116,6 +116,49 @@ describe('OperationLogInterceptor', () => {
     expect(delivery.enqueue).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['/api/system-logs/errors/backend/8/status', 'PROCESS_ERROR'],
+    ['/api/system-logs/alerts/9/acknowledge', 'ACKNOWLEDGE_ALERT'],
+  ])('allows explicit audit metadata to process %s', async (path, semanticAction) => {
+    const { interceptor, delivery, factory } = createInterceptor({
+      module: 'system-logs', action: 'UPDATE', semanticAction,
+      targetType: 'ManagedLog', targetId: 'params.id', critical: false,
+    });
+    await lastValueFrom(interceptor.intercept(
+      createContext({ method: 'PATCH', originalUrl: path, params: { id: '8' } }),
+      { handle: () => of({ ok: true }) } as any,
+    ));
+    expect(delivery.enqueue).toHaveBeenCalledTimes(1);
+    expect(factory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ path, method: 'PATCH' }),
+      expect.objectContaining({ semanticAction }),
+    );
+  });
+
+  it('keeps a system-log mutation excluded when it has no explicit audit metadata', async () => {
+    const { interceptor, delivery } = createInterceptor();
+    await lastValueFrom(interceptor.intercept(
+      createContext({
+        method: 'PATCH',
+        originalUrl: '/api/system-logs/errors/backend/8/status',
+      }),
+      { handle: () => of({ ok: true }) } as any,
+    ));
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps GET log queries excluded even when explicit audit metadata exists', async () => {
+    const { interceptor, delivery } = createInterceptor({
+      module: 'system-logs', action: 'OTHER', semanticAction: 'QUERY_LOGS',
+      targetType: 'ManagedLog', critical: false,
+    });
+    await lastValueFrom(interceptor.intercept(
+      createContext({ method: 'GET', originalUrl: '/api/system-logs/operations' }),
+      { handle: () => of({ list: [] }) } as any,
+    ));
+    expect(delivery.enqueue).not.toHaveBeenCalled();
+  });
+
   it('honors explicit audit exclusion metadata for public log intake endpoints', async () => {
     const { interceptor, delivery } = createInterceptor(undefined, true);
     await lastValueFrom(interceptor.intercept(

@@ -9,6 +9,7 @@ import { QueryLoginLogDto } from '@/domains/system-logs/dto/query-login-log.dto'
 import { QueryOperationLogDto } from '@/domains/system-logs/dto/query-operation-log.dto';
 
 const PLATFORM_AUDIT_ACTIONS = new Set(['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'OTHER']);
+const NON_TENANT_ACTOR_DOMAINS = ['PLATFORM', 'SYSTEM', 'ANONYMOUS'] as const;
 
 @Injectable()
 export class PlatformLogsService {
@@ -55,6 +56,7 @@ export class PlatformLogsService {
   async findErrors(query: QueryErrorLogDto) {
     const where: any = this.where(query, {
       tenantId: null,
+      actorDomain: { in: [...NON_TENANT_ACTOR_DOMAINS] },
       ...(query.processStatus ? { processStatus: query.processStatus } : {}),
       ...(query.fingerprint ? { fingerprint: query.fingerprint } : {}),
       ...(query.requestId ? { requestId: query.requestId } : {}),
@@ -88,12 +90,16 @@ export class PlatformLogsService {
         ? this.prisma.frontendErrorLog
         : null;
     if (!delegate) throw new BadRequestException('异常日志来源无效');
-    return this.findOne(delegate, id, '平台异常日志不存在', { tenantId: null }, { source });
+    return this.findOne(delegate, id, '平台异常日志不存在', {
+      tenantId: null,
+      actorDomain: { in: [...NON_TENANT_ACTOR_DOMAINS] },
+    }, { source });
   }
 
   findAlerts(query: QueryAlertDto) {
     return this.page(this.prisma.alertEvent, this.where(query, {
       tenantId: null,
+      actorDomain: { in: [...NON_TENANT_ACTOR_DOMAINS] },
       ...(query.lifecycle ? { lifecycle: query.lifecycle } : {}),
       ...(query.fingerprint ? { fingerprint: query.fingerprint } : {}),
       ...(query.severity ? { severity: query.severity } : {}),
@@ -101,7 +107,10 @@ export class PlatformLogsService {
   }
 
   findAlert(id: number) {
-    return this.findOne(this.prisma.alertEvent, id, '平台告警不存在', { tenantId: null });
+    return this.findOne(this.prisma.alertEvent, id, '平台告警不存在', {
+      tenantId: null,
+      actorDomain: { in: [...NON_TENANT_ACTOR_DOMAINS] },
+    });
   }
 
   private where(query: PagedTimeRangeDto, extra: Record<string, unknown>) {

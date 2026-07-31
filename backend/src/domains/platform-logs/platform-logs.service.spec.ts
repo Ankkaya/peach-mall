@@ -20,7 +20,6 @@ describe('PlatformLogsService', () => {
   it.each([
     ['findOperationLogs', 'platformOperationLog'],
     ['findLoginLogs', 'platformLoginLog'],
-    ['findAlerts', 'alertEvent'],
   ] as const)('%s uses only PlatformPrisma and stable ordering', async (method, model) => {
     const prisma = {
       platformOperationLog: delegate([{ id: 1 }]),
@@ -79,15 +78,34 @@ describe('PlatformLogsService', () => {
     expect(result.total).toBe(2);
     for (const model of [prisma.apiErrorLog, prisma.frontendErrorLog]) {
       expect(model.findMany).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({ actorDomain: 'PLATFORM', tenantId: null }),
+        where: expect.objectContaining({
+          actorDomain: { in: ['PLATFORM', 'SYSTEM', 'ANONYMOUS'] },
+          tenantId: null,
+        }),
       }));
     }
+  });
+
+  it('lists infrastructure alerts while excluding every tenant row', async () => {
+    const prisma = {
+      platformOperationLog: delegate(), platformLoginLog: delegate(),
+      apiErrorLog: delegate(), frontendErrorLog: delegate(), alertEvent: delegate([{ id: 8 }]),
+    } as any;
+    const service = new PlatformLogsService(prisma, new SensitiveDataSanitizer());
+
+    await service.findAlerts(RANGE);
+
+    expect(prisma.alertEvent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        actorDomain: { in: ['PLATFORM', 'SYSTEM', 'ANONYMOUS'] },
+        tenantId: null,
+      }),
+    }));
   });
 
   it.each([
     ['findOperationLog', 'platformOperationLog'],
     ['findLoginLog', 'platformLoginLog'],
-    ['findAlert', 'alertEvent'],
   ] as const)('%s scopes detail to the platform domain', async (method, model) => {
     const prisma = {
       platformOperationLog: delegate([{ id: 4 }]), platformLoginLog: delegate([{ id: 4 }]),
@@ -100,6 +118,28 @@ describe('PlatformLogsService', () => {
 
     expect(prisma[model].findFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({ id: 4, actorDomain: 'PLATFORM' }),
+    });
+  });
+
+  it.each([
+    ['findAlert', 'alertEvent', []],
+    ['findError', 'apiErrorLog', ['backend']],
+  ] as const)('%s permits non-tenant infrastructure detail but never tenant detail', async (method, model, prefix) => {
+    const prisma = {
+      platformOperationLog: delegate(), platformLoginLog: delegate(),
+      apiErrorLog: delegate(), frontendErrorLog: delegate(), alertEvent: delegate(),
+    } as any;
+    prisma[model].findFirst = jest.fn().mockResolvedValue({ id: 4, actorDomain: 'SYSTEM' });
+    const service = new PlatformLogsService(prisma, new SensitiveDataSanitizer());
+
+    await (service[method] as any)(...prefix, 4);
+
+    expect(prisma[model].findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 4,
+        tenantId: null,
+        actorDomain: { in: ['PLATFORM', 'SYSTEM', 'ANONYMOUS'] },
+      },
     });
   });
 });

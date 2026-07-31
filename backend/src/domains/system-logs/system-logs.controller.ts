@@ -14,6 +14,8 @@ import { JwtAuthGuard } from '@/auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '@/auth/guards/permissions.guard';
 import { RequirePermissions } from '@/auth/decorators/permissions.decorator';
 import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { LogAction } from '@prisma/client';
 import { AcknowledgeAlertDto } from './dto/acknowledge-alert.dto';
 import { QueryAccessLogDto } from './dto/query-access-log.dto';
 import { QueryAlertDto } from './dto/query-alert.dto';
@@ -97,6 +99,15 @@ export class SystemLogsController {
   }
 
   @Patch('errors/:source/:id/status')
+  @Audit({
+    module: 'system-logs',
+    action: LogAction.UPDATE,
+    semanticAction: 'PROCESS_ERROR',
+    targetType: 'ErrorLog',
+    targetId: 'params.id',
+    captureDiff: false,
+    critical: false,
+  })
   @RequirePermissions('system:error-log:process')
   @ApiOperation({ summary: '更新异常处理状态' })
   updateErrorStatus(
@@ -142,6 +153,15 @@ export class SystemLogsController {
   }
 
   @Patch('alerts/:id/acknowledge')
+  @Audit({
+    module: 'system-logs',
+    action: LogAction.UPDATE,
+    semanticAction: 'ACKNOWLEDGE_ALERT',
+    targetType: 'AlertEvent',
+    targetId: 'params.id',
+    captureDiff: false,
+    critical: false,
+  })
   @RequirePermissions('system:alert:ack')
   @ApiOperation({ summary: '确认告警' })
   acknowledgeAlert(

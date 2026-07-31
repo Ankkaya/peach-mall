@@ -39,14 +39,15 @@ export class OperationLogInterceptor implements NestInterceptor {
     const response = context.switchToHttp().getResponse();
     const path = this.getRequestPath(request);
     const method = String(request.method || '').toUpperCase();
-    if (!this.shouldLog(method, path)) {
+    const explicitMetadata = this.reflector.getAllAndOverride<AuditMetadata>(
+      AUDIT_METADATA_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!this.shouldLog(method, path, explicitMetadata !== undefined)) {
       return next.handle();
     }
 
-    const metadata = this.reflector.getAllAndOverride<AuditMetadata>(
-      AUDIT_METADATA_KEY,
-      [context.getHandler(), context.getClass()],
-    ) || this.inferMetadata(method, path);
+    const metadata = explicitMetadata || this.inferMetadata(method, path);
     const startedAt = Date.now();
 
     return next.handle().pipe(
@@ -118,18 +119,22 @@ export class OperationLogInterceptor implements NestInterceptor {
     }
   }
 
-  private shouldLog(method: string, path: string): boolean {
+  private shouldLog(method: string, path: string, hasExplicitMetadata: boolean): boolean {
     if (['GET', 'HEAD', 'OPTIONS'].includes(method)) {
       return false;
     }
     const normalized = this.stripApiPrefix(path);
+    if ([
+      /^\/?system-logs(?:\/|$)/,
+      /^\/?platform\/logs(?:\/|$)/,
+    ].some((pattern) => pattern.test(normalized))) {
+      return hasExplicitMetadata;
+    }
     return ![
       /^\/?auth(?:\/|$)/,
       /^\/?platform\/auth(?:\/|$)/,
       /^\/?files(?:\/|$)/,
       /^\/?upload-records(?:\/|$)/,
-      /^\/?system-logs(?:\/|$)/,
-      /^\/?platform\/logs(?:\/|$)/,
       /^\/?health(?:\/|$)/,
       /^\/?internal\/metrics(?:\/|$)/,
       /^\/?metrics(?:\/|$)/,

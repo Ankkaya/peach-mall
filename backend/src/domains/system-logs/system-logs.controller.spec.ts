@@ -3,6 +3,7 @@ import { RequestMethod } from '@nestjs/common';
 import { PERMISSIONS_KEY } from '@/auth/decorators/permissions.decorator';
 import { JwtAuthGuard } from '@/auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '@/auth/guards/permissions.guard';
+import { AUDIT_METADATA_KEY } from '@/common/observability/audit/audit.types';
 import { SystemLogsController } from './system-logs.controller';
 
 const ROUTES = [
@@ -53,6 +54,29 @@ describe('SystemLogsController', () => {
       'backend', 1, { processStatus: 'RESOLVED' }, 77,
     );
     expect(service.acknowledgeAlert).toHaveBeenCalledWith(2, { note: 'done' }, 77);
+  });
+
+  it('marks processing mutations for stable non-critical audit delivery', () => {
+    expect(Reflect.getMetadata(
+      AUDIT_METADATA_KEY,
+      SystemLogsController.prototype.updateErrorStatus,
+    )).toEqual(expect.objectContaining({
+      module: 'system-logs',
+      semanticAction: 'PROCESS_ERROR',
+      targetType: 'ErrorLog',
+      targetId: 'params.id',
+      critical: false,
+    }));
+    expect(Reflect.getMetadata(
+      AUDIT_METADATA_KEY,
+      SystemLogsController.prototype.acknowledgeAlert,
+    )).toEqual(expect.objectContaining({
+      module: 'system-logs',
+      semanticAction: 'ACKNOWLEDGE_ALERT',
+      targetType: 'AlertEvent',
+      targetId: 'params.id',
+      critical: false,
+    }));
   });
 
   it('requires createdAt alongside the composite ApiAccessLog id', async () => {
