@@ -78,4 +78,40 @@ describe('PermissionsGuard', () => {
     );
     await expect(guard.canActivate(createContext(1))).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it.each([
+    'system:audit:view',
+    'system:login-log:view',
+    'system:access-log:view',
+    'system:error-log:view',
+    'system:job-log:view',
+    'system:alert:view',
+    'system:log-archive:view',
+  ])('temporarily accepts system:log:view as the read-only alias for %s', async (permission) => {
+    const guard = new PermissionsGuard(
+      reflectorFor(permission),
+      createPrisma({
+        tenantPermissions: ['system:log:view'],
+        rolePermissions: ['system:log:view'],
+      }),
+    );
+    await expect(guard.canActivate(createContext(1))).resolves.toBe(true);
+  });
+
+  it.each([
+    'system:error-log:process',
+    'system:alert:ack',
+    'system:audit:export',
+    'system:login-log:export',
+    'system:log-archive:manage',
+  ])('does not expand the legacy permission into mutating permission %s', async (permission) => {
+    const guard = new PermissionsGuard(
+      reflectorFor(permission),
+      createPrisma({
+        tenantPermissions: ['system:log:view'],
+        rolePermissions: ['system:log:view'],
+      }),
+    );
+    await expect(guard.canActivate(createContext(1))).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

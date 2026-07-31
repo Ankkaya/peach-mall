@@ -6,6 +6,8 @@ import { QueryAccessLogDto } from './query-access-log.dto';
 import { QueryJobLogDto } from './query-job-log.dto';
 import { QueryAlertDto } from './query-alert.dto';
 import { AcknowledgeAlertDto } from './acknowledge-alert.dto';
+import { QueryOperationLogDto } from './query-operation-log.dto';
+import { QueryLoginLogDto } from './query-login-log.dto';
 
 describe('managed log DTOs', () => {
   it.each([
@@ -26,4 +28,22 @@ describe('managed log DTOs', () => {
     expect(await validate(errorDto)).toHaveLength(0);
     expect(await validate(updateDto)).toHaveLength(0);
   });
+
+  it.each([QueryOperationLogDto, QueryLoginLogDto])(
+    'enforces pageSize <= 100 and a maximum 31-day range for %p',
+    async (type) => {
+      const oversizedPage = plainToInstance(type, {
+        pageSize: 101,
+        startTime: '2026-07-01T00:00:00.000Z',
+        endTime: '2026-07-31T00:00:00.000Z',
+      });
+      const oversizedRange = plainToInstance(type, {
+        pageSize: 100,
+        startTime: '2026-06-29T00:00:00.000Z',
+        endTime: '2026-07-31T00:00:00.000Z',
+      });
+      expect((await validate(oversizedPage)).length).toBeGreaterThan(0);
+      expect((await validate(oversizedRange)).length).toBeGreaterThan(0);
+    },
+  );
 });

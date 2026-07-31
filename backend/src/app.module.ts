@@ -20,6 +20,7 @@ import { RedisModule } from './infrastructure/redis/redis.module';
 import { AppController } from './app.controller';
 import { ObservabilityCoreModule } from './common/observability/observability-core.module';
 import { RequestContextMiddleware } from './common/observability/request-context.middleware';
+import { PlatformLogsModule } from './domains/platform-logs/platform-logs.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { RequestContextMiddleware } from './common/observability/request-context
     AuthModule,
     PlatformAuthModule,
     PlatformAccountsModule,
+    PlatformLogsModule,
     SaasModule,
     DictionariesModule,
     UsersModule,

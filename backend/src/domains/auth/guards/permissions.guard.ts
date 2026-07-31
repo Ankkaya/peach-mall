@@ -3,6 +3,25 @@ import { Reflector } from '@nestjs/core';
 import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
 
+const LEGACY_LOG_READ_PERMISSION = 'system:log:view';
+const LEGACY_LOG_READ_ALIASES = new Set([
+  'system:observability:overview',
+  'system:audit:view',
+  'system:login-log:view',
+  'system:access-log:view',
+  'system:error-log:view',
+  'system:job-log:view',
+  'system:alert:view',
+  'system:log-archive:view',
+]);
+
+function hasPermissions(granted: Set<string>, required: string[]): boolean {
+  return required.every((permission) =>
+    granted.has(permission)
+    || (LEGACY_LOG_READ_ALIASES.has(permission) && granted.has(LEGACY_LOG_READ_PERMISSION)),
+  );
+}
+
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(
@@ -41,7 +60,7 @@ export class PermissionsGuard implements CanActivate {
       }
     }
 
-    if (!requiredPermissions.every((permission) => grantedPermissions.has(permission))) {
+    if (!hasPermissions(grantedPermissions, requiredPermissions)) {
       throw new ForbiddenException('当前租户未开通该权限');
     }
 
@@ -81,7 +100,7 @@ export class PermissionsGuard implements CanActivate {
       }
     }
 
-    const allowed = requiredPermissions.every((permission) => ownedPermissions.has(permission));
+    const allowed = hasPermissions(ownedPermissions, requiredPermissions);
     if (!allowed) {
       throw new ForbiddenException('没有权限执行该操作');
     }

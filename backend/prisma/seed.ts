@@ -12,6 +12,14 @@ if (typeof connectionString !== 'string' || connectionString.trim().length === 0
 const pool = new Pool({ connectionString });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const PLATFORM_ADMIN_PERMISSIONS = [
+  'platform:*',
+  'platform:tenant:owner',
+  'platform:log:audit:view',
+  'platform:log:login:view',
+  'platform:log:error:view',
+  'platform:log:alert:view',
+] as const;
 
 function addDays(base: Date, days: number) {
   return new Date(base.getTime() + days * MS_PER_DAY);
@@ -128,7 +136,7 @@ async function main() {
       email: platformAdminEmail,
       isEnabled: true,
       isSuperAdmin: true,
-      permissions: ['platform:*'],
+      permissions: [...PLATFORM_ADMIN_PERMISSIONS],
       deletedAt: null,
     },
     create: {
@@ -138,7 +146,7 @@ async function main() {
       email: platformAdminEmail,
       isEnabled: true,
       isSuperAdmin: true,
-      permissions: ['platform:*'],
+      permissions: [...PLATFORM_ADMIN_PERMISSIONS],
     },
   });
 
@@ -223,6 +231,14 @@ async function main() {
     ['menus', '新增菜单', 'system:menu:create'], ['menus', '编辑菜单', 'system:menu:update'], ['menus', '删除菜单', 'system:menu:delete'],
     ['menus', '导出菜单', 'system:menu:export'], ['menus', '批量删除菜单', 'system:menu:batch-delete'],
     ['settings', '更新系统配置', 'system:setting:update'],
+    ['logs', '可观测性概览', 'system:observability:overview'],
+    ['logs', '查看操作审计', 'system:audit:view'], ['logs', '导出操作审计', 'system:audit:export'],
+    ['logs', '查看登录日志', 'system:login-log:view'], ['logs', '导出登录日志', 'system:login-log:export'],
+    ['logs', '查看访问日志', 'system:access-log:view'],
+    ['logs', '查看异常日志', 'system:error-log:view'], ['logs', '处理异常日志', 'system:error-log:process'],
+    ['logs', '查看任务日志', 'system:job-log:view'],
+    ['logs', '查看告警记录', 'system:alert:view'], ['logs', '确认告警', 'system:alert:ack'],
+    ['logs', '查看日志归档', 'system:log-archive:view'], ['logs', '管理日志归档', 'system:log-archive:manage'],
     ['dictionaries', '新增字典类型', 'system:dictionary:create'], ['dictionaries', '编辑字典类型', 'system:dictionary:update'], ['dictionaries', '删除字典类型', 'system:dictionary:delete'],
     ['dictionaries', '新增字典项', 'system:dictionary:item:create'], ['dictionaries', '编辑字典项', 'system:dictionary:item:update'], ['dictionaries', '删除字典项', 'system:dictionary:item:delete'],
   ] as const;

@@ -20,6 +20,7 @@ import { GlobalExceptionFilter } from './common/observability/global-exception.f
 import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
 import { TenancyConfigService } from './common/tenant/tenancy-config.service';
 import { StructuredLoggerService } from './common/observability/structured-logger.service';
+import { PlatformLogsModule } from './domains/platform-logs/platform-logs.module';
 
 function isTruthyEnv(value: string | undefined, defaultValue = false): boolean {
   if (value === undefined || value === '') {
@@ -136,6 +137,7 @@ async function bootstrap() {
         AuthModule,
         PlatformAuthModule,
         PlatformAccountsModule,
+        PlatformLogsModule,
         SaasModule,
         DictionariesModule,
         UsersModule,
