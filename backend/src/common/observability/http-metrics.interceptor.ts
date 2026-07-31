@@ -9,12 +9,14 @@ import { Reflector } from '@nestjs/core';
 import { Observable, finalize, tap } from 'rxjs';
 import { EXCLUDE_ACCESS_LOG_KEY } from './metrics.controller';
 import { MetricsService } from './metrics.service';
+import { StructuredLoggerService } from './structured-logger.service';
 
 @Injectable()
 export class HttpMetricsInterceptor implements NestInterceptor {
   constructor(
     private readonly metrics: MetricsService,
     private readonly reflector: Reflector,
+    private readonly logger: StructuredLoggerService,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -34,15 +36,35 @@ export class HttpMetricsInterceptor implements NestInterceptor {
         },
       }),
       finalize(() => {
-        const elapsedNanoseconds = process.hrtime.bigint() - startedAt;
-        this.metrics.observeHttp({
-          method: request.method,
-          route: this.routeTemplate(request),
-          statusCode: errorStatus || response.statusCode || 500,
-          durationMs: Number(elapsedNanoseconds) / 1_000_000,
-        });
+        this.observeSafely(request, response, errorStatus, startedAt);
       }),
     );
+  }
+
+  private observeSafely(
+    request: any,
+    response: any,
+    errorStatus: number | undefined,
+    startedAt: bigint,
+  ): void {
+    try {
+      const elapsedNanoseconds = process.hrtime.bigint() - startedAt;
+      this.metrics.observeHttp({
+        method: request.method,
+        route: this.routeTemplate(request),
+        statusCode: errorStatus || response.statusCode || 500,
+        durationMs: Number(elapsedNanoseconds) / 1_000_000,
+      });
+    } catch {
+      try {
+        this.logger.warn(
+          'HTTP 指标记录失败',
+          { errorClass: 'METRICS_OBSERVATION_ERROR' },
+        );
+      } catch {
+        // 可观测性故障不得改变业务响应或原始异常。
+      }
+    }
   }
 
   private isExcluded(context: ExecutionContext): boolean {
