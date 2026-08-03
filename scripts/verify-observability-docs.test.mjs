@@ -17,6 +17,58 @@ const requiredDocs = [
   'docs/observability/implementation-adr.md',
 ]
 
+test('documents basic-by-default and every explicit full Compose topology', () => {
+  const rootReadme = read('README.md')
+  const deployment = read('docs/observability/deployment.md')
+  const rollback = read('docs/observability/rollback.md')
+  const combined = `${rootReadme}\n${deployment}\n${rollback}`
+  for (const command of [
+    'docker compose up -d',
+    'docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build',
+    'docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml up -d --build',
+  ]) {
+    assert.ok(combined.includes(command), `missing deployment command: ${command}`)
+  }
+  assert.match(combined, /basic[^\n]*(?:默认|default)|(?:默认|default)[^\n]*basic/i)
+  assert.match(combined, /五个服务|5 个服务|five services/i)
+  assert.match(combined, /高级.*API.*404|advanced.*API.*404/i)
+  assert.match(combined, /Prisma[^\n]*(?:保留|retained)|(?:保留|retained)[^\n]*Prisma/i)
+})
+
+test('rebuilds the frontend on every documented full-mode switch and basic rollback', () => {
+  const commandSources = [
+    'README.md',
+    'observability/README.md',
+    'docs/observability/deployment.md',
+    'docs/observability/acceptance-evidence.md',
+    'start-local.sh',
+    'start-local.ps1',
+  ]
+  for (const path of commandSources) {
+    for (const line of read(path).split(/\r?\n/)) {
+      if (line.includes('docker compose') && line.includes('docker-compose.observability.yaml') && line.includes('up -d')) {
+        assert.match(line, /--build\b/, `${path} full-mode command must rebuild the frontend`)
+      }
+    }
+  }
+  assert.match(read('docs/observability/rollback.md'), /docker compose -f docker-compose\.yaml -f docker-compose\.production\.yaml up -d --build --remove-orphans/)
+})
+
+test('marks advanced observability runbooks as full-only and uses both production overlays', () => {
+  const runbooks = [
+    'docs/observability/archive-restore-runbook.md',
+    'docs/observability/audit-operations.md',
+    'docs/observability/failure-runbook.md',
+    'docs/observability/dashboards-alerts.md',
+    'docs/observability/capacity-planning.md',
+  ]
+  for (const path of runbooks) {
+    const content = read(path)
+    assert.match(content, /full 模式|full` 模式/, `${path} must state the full-mode prerequisite`)
+    assert.match(content, /-f docker-compose\.observability\.yaml -f docker-compose\.production\.yaml -f docker-compose\.observability\.production\.yaml/, `${path} must use common and production observability overlays`)
+  }
+})
+
 test('ships the complete operator documentation set without unsafe placeholders', () => {
   const documents = requiredDocs.map((path) => [path, read(path)])
   const combined = documents.map(([, content]) => content).join('\n')

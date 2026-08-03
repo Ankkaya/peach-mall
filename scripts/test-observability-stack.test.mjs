@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   REQUIRED_CORRELATION_SURFACES,
+  REQUIRED_CORE_SERVICES,
   REQUIRED_HEALTH_PROBES,
+  REQUIRED_OBSERVABILITY_SERVICES,
   REQUIRED_PROMETHEUS_JOBS,
   REQUIRED_STACK_SERVICES,
   parseRuntimeMode,
@@ -11,9 +13,14 @@ import {
 } from './test-observability-stack.mjs';
 
 test('stack acceptance contract names every service and correlation surface', () => {
+  assert.deepEqual(REQUIRED_CORE_SERVICES, ['backend', 'db', 'frontend', 'minio', 'redis']);
+  assert.deepEqual(REQUIRED_OBSERVABILITY_SERVICES, [
+    'grafana', 'alloy', 'loki', 'tempo', 'prometheus', 'postgres-exporter',
+    'redis-exporter', 'node-exporter', 'cadvisor',
+  ]);
   assert.deepEqual(REQUIRED_STACK_SERVICES, [
-    'backend', 'grafana', 'alloy', 'loki', 'tempo', 'prometheus',
-    'postgres-exporter', 'redis-exporter', 'node-exporter', 'cadvisor',
+    'backend', 'db', 'frontend', 'minio', 'redis', 'grafana', 'alloy', 'loki',
+    'tempo', 'prometheus', 'postgres-exporter', 'redis-exporter', 'node-exporter', 'cadvisor',
   ]);
   assert.deepEqual(REQUIRED_CORRELATION_SURFACES, [
     'response-header', 'access-log', 'error-log', 'structured-log', 'trace', 'frontend-aggregate',
@@ -34,7 +41,8 @@ test('runtime is optional unless explicitly required', () => {
 
 test('static stack validation rejects missing acceptance assets', () => {
   assert.throws(() => validateStaticStack({
-    compose: 'services:\n  backend:\n',
+    coreCompose: 'services:\n  backend:\n',
+    observabilityCompose: 'services:\n  grafana:\n',
     files: new Set(),
     rootPackage: { scripts: {} },
   }), /missing/i);

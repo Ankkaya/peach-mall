@@ -1,5 +1,5 @@
 # 测试环境覆盖配置
-# 使用方式: docker compose -f docker-compose.yaml -f docker-compose.staging.yaml up -d
+# 核心模式: docker compose -f docker-compose.yaml -f docker-compose.staging.yaml up -d --build --remove-orphans
 #
 # 测试与正式环境部署在不同服务器时，端口与正式环境保持一致：
 #   Backend 3001, Frontend 8080, MinIO 9000/9001
@@ -22,11 +22,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?测试环境必须设置 REDIS_PASSWORD}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?测试环境必须设置 MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?测试环境必须设置 MINIO_SECRET_KEY}
-      OTEL_ENABLED: "true"
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
-      INTERNAL_METRICS_TOKEN: ${INTERNAL_METRICS_TOKEN:?测试环境必须设置 INTERNAL_METRICS_TOKEN}
-      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?测试环境必须设置 GRAFANA_WEBHOOK_TOKEN}
-      LOG_EXPORT_DOWNLOAD_SECRET: ${LOG_EXPORT_DOWNLOAD_SECRET:?测试环境必须设置 LOG_EXPORT_DOWNLOAD_SECRET}
+      OBSERVABILITY_MODE: basic
+      OTEL_ENABLED: "false"
       ENABLE_SWAGGER: ${ENABLE_SWAGGER:-true}
       CORS_ORIGINS: ${CORS_ORIGINS:?测试环境必须设置 CORS_ORIGINS}
       NODE_ENV: staging
@@ -43,13 +40,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_MODE: staging
-        VITE_FARO_ENABLED: "true"
-        VITE_FARO_URL: /collect/faro
-        VITE_FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?测试环境必须设置 FARO_ALLOWED_ORIGINS}
-        VITE_GRAFANA_BASE_URL: /grafana/
-        VITE_GRAFANA_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?测试环境必须设置 FARO_ALLOWED_ORIGINS}
+        VITE_OBSERVABILITY_MODE: basic
+        VITE_FARO_ENABLED: "false"
     environment:
-      FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?测试环境必须设置 FARO_ALLOWED_ORIGINS}
+      OBSERVABILITY_MODE: basic
     ports: !override
       - "8080:8080"
     restart: unless-stopped
@@ -66,25 +60,5 @@ services:
 
   redis:
     container_name: platform-staging-redis
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?测试环境必须设置 REDIS_PASSWORD}
-
-  grafana:
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?测试环境必须设置 GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?测试环境必须设置 GRAFANA_ADMIN_PASSWORD}
-      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:?测试环境必须设置 GRAFANA_DOMAIN}
-      GF_SERVER_ROOT_URL: ${PUBLIC_BASE_URL:?测试环境必须设置 PUBLIC_BASE_URL}/grafana/
-      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?测试环境必须设置 GRAFANA_WEBHOOK_TOKEN}
-
-  alloy:
-    environment:
-      DEPLOYMENT_ENVIRONMENT: staging
-
-  postgres-exporter:
-    environment:
-      DATA_SOURCE_NAME: postgresql://postgres:${DB_PASSWORD:?测试环境必须设置 DB_PASSWORD}@db:5432/platform_db?sslmode=disable
-
-  redis-exporter:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?测试环境必须设置 REDIS_PASSWORD}

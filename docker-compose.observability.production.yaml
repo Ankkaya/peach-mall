@@ -1,0 +1,65 @@
+# Production-only hardening for the optional full observability stack.
+# Apply after core, common observability, and production overlays.
+
+services:
+  backend:
+    environment:
+      OBSERVABILITY_MODE: full
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      INTERNAL_METRICS_TOKEN: ${INTERNAL_METRICS_TOKEN:?production must set INTERNAL_METRICS_TOKEN}
+      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?production must set GRAFANA_WEBHOOK_TOKEN}
+      LOG_EXPORT_DOWNLOAD_SECRET: ${LOG_EXPORT_DOWNLOAD_SECRET:?production must set LOG_EXPORT_DOWNLOAD_SECRET}
+
+  frontend:
+    build:
+      args:
+        VITE_OBSERVABILITY_MODE: full
+        VITE_FARO_ENABLED: "true"
+        VITE_FARO_URL: /collect/faro
+        VITE_FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?production must set FARO_ALLOWED_ORIGINS}
+        VITE_GRAFANA_BASE_URL: /grafana/
+        VITE_GRAFANA_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?production must set FARO_ALLOWED_ORIGINS}
+    environment:
+      OBSERVABILITY_MODE: full
+      FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:?production must set FARO_ALLOWED_ORIGINS}
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?production must set GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?production must set GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:?production must set GRAFANA_DOMAIN}
+      GF_SERVER_ROOT_URL: ${PUBLIC_BASE_URL:?production must set PUBLIC_BASE_URL}/grafana/
+      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:?production must set GRAFANA_WEBHOOK_TOKEN}
+    restart: always
+
+  alloy:
+    environment:
+      DEPLOYMENT_ENVIRONMENT: production
+    restart: always
+
+  loki:
+    restart: always
+
+  tempo:
+    restart: always
+
+  prometheus:
+    restart: always
+
+  postgres-exporter:
+    environment:
+      DATA_SOURCE_NAME: postgresql://postgres:${DB_PASSWORD:?production must set DB_PASSWORD}@db:5432/platform_db?sslmode=disable
+    restart: always
+
+  redis-exporter:
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?production must set REDIS_PASSWORD}
+    restart: always
+
+  node-exporter:
+    restart: always
+
+  cadvisor:
+    restart: always

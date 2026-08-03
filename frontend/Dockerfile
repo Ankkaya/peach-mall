@@ -6,6 +6,7 @@ RUN corepack enable && corepack prepare pnpm@10.26.2 --activate
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 ARG VITE_MODE=production
+ARG VITE_OBSERVABILITY_MODE=basic
 ARG VITE_FARO_ENABLED=false
 ARG VITE_FARO_URL=
 ARG VITE_FARO_ALLOWED_ORIGINS=
@@ -32,6 +33,7 @@ RUN --mount=type=secret,id=source_map_minio_access_key \
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY docker-entrypoint.d/40-faro-origin-map.sh /docker-entrypoint.d/40-faro-origin-map.sh
+COPY --chmod=755 docker-entrypoint.d/40-faro-origin-map.sh /docker-entrypoint.d/40-faro-origin-map.sh
+COPY --chmod=755 docker-entrypoint.d/50-observability-locations.sh /docker-entrypoint.d/50-observability-locations.sh
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

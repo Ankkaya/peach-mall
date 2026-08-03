@@ -7,12 +7,15 @@ usage() {
   cat <<'EOF'
 Usage: ./start-local.sh [--reset]
 
-Starts the local Docker environment safely.
+Starts the five-service local CRUD environment in basic observability mode.
 
 Options:
   --reset    Stop containers and delete local Docker volumes before starting.
              This removes PostgreSQL, Redis, and MinIO local data.
   -h, --help Show this help.
+
+Full observability (14 services) is opt-in:
+  docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
 EOF
 }
 
@@ -145,6 +148,7 @@ detect_compose
 
 info "Starting local development environment..."
 info "Compose command: ${COMPOSE[*]}"
+info "Observability: basic (5 services). Use the documented overlay command for full mode."
 
 if [[ "$RESET" == true ]]; then
   warn "--reset selected: local PostgreSQL, Redis, and MinIO Docker volumes will be deleted."

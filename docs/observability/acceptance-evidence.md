@@ -25,11 +25,12 @@ set -euo pipefail
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d db redis minio
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend pnpm prisma migrate deploy
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend pnpm prisma:seed
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml restart grafana alloy loki tempo prometheus
+docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml restart grafana alloy loki tempo prometheus
 node scripts/test-observability-stack.mjs
 node scripts/test-log-privacy.mjs
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec backend pnpm test:observability:runtime
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec backend pnpm test:observability:runtime
 k6 run scripts/load/observability-smoke.js
 ```
 

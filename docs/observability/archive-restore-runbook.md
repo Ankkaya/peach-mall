@@ -1,11 +1,13 @@
 # 日志归档与恢复
 
+本手册只适用于已用 common + environment observability 覆盖文件启动的 `full` 模式；basic 不注册归档、恢复和导出 API，这些端点返回 404。
+
 ## 归档前验证
 
 归档任务按租户/平台边界读取 PostgreSQL，写入 MinIO `log-archives/` allowlist 对象。记录 manifest、行数、字节数和 SHA-256；对象必须先 `VERIFIED`，之后才允许删除在线行。下载走同源 HMAC 代理，不暴露 MinIO 内网地址。
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec backend pnpm exec jest --runInBand src/domains/system-logs/log-archive.service.spec.ts src/infrastructure/minio/minio.service.spec.ts
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec backend pnpm exec jest --runInBand src/domains/system-logs/log-archive.service.spec.ts src/infrastructure/minio/minio.service.spec.ts
 ```
 
 若出现 verification failure（SHA-256/行数验证失败），立即停止删除，标记 `EXPIRY_FAILED`，保留在线数据，隔离对象并重新上传；不得手工覆盖 manifest。

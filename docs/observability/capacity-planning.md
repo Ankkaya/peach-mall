@@ -1,5 +1,7 @@
 # 容量、留存与扩展
 
+本手册的 Prometheus、Loki、Tempo 和高级日志留存测量只适用于使用 common + environment observability 覆盖文件的 full 模式；basic 只需测量五个核心服务及 PostgreSQL 审计表。
+
 ## 假设与留存
 
 基线为 4 vCPU/8 GiB/80 GiB、每日 100,000 请求。在线审计/安全日志保留 180 days，访问日志 30 days，异常/任务 90 days，MinIO 审计归档 one year，Loki 14 days，Tempo 7 days，Prometheus 30 days。留存是上限而非删除许可；归档必须先验证。
@@ -9,11 +11,11 @@
 ```bash
 df -h
 docker system df
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec db \
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec db \
   psql "$DATABASE_URL" -c "select pg_size_pretty(pg_database_size(current_database()));"
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec db \
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec db \
   psql "$DATABASE_URL" -c "select relname, pg_size_pretty(pg_total_relation_size(relid)) from pg_catalog.pg_statio_user_tables order by pg_total_relation_size(relid) desc limit 20;"
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec prometheus \
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec prometheus \
   wget -qO- http://localhost:9090/api/v1/query --post-data='query=prometheus_tsdb_storage_blocks_bytes'
 ```
 

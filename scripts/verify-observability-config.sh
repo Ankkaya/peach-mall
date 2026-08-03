@@ -33,6 +33,7 @@ export MINIO_SECRET_KEY=validation-minio-password-not-for-deployment
 export CORS_ORIGINS=https://admin.example.com
 export INTERNAL_METRICS_TOKEN=validation-metrics-token-at-least-32-chars
 export GRAFANA_WEBHOOK_TOKEN=validation-webhook-token-at-least-32-chars
+export LOG_EXPORT_DOWNLOAD_SECRET=validation-export-token-at-least-32-chars
 export GRAFANA_ADMIN_USER=validation-admin
 export GRAFANA_ADMIN_PASSWORD=validation-grafana-password-at-least-32-chars
 export GRAFANA_DOMAIN=admin.example.com
@@ -40,6 +41,8 @@ export PUBLIC_BASE_URL=https://admin.example.com
 export FARO_ALLOWED_ORIGINS=https://admin.example.com
 
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml config >/dev/null
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml \
+  -f docker-compose.production.yaml -f docker-compose.observability.production.yaml config >/dev/null
 
 docker run --rm \
   -v "$project_dir/observability/prometheus:/config:ro" \
@@ -63,15 +66,35 @@ docker run --rm \
 
 nginx_validation_dir=$(mktemp -d)
 trap 'rm -rf "$nginx_validation_dir"' EXIT HUP INT TERM
-FARO_ALLOWED_ORIGINS=https://admin.example.com \
-FARO_ORIGIN_MAP_OUTPUT="$nginx_validation_dir/00-faro-origin-map.conf" \
+mkdir -p "$nginx_validation_dir/basic/generated" "$nginx_validation_dir/full/generated"
+
+OBSERVABILITY_MODE=basic \
+FARO_ORIGIN_MAP_OUTPUT="$nginx_validation_dir/basic/00-faro-origin-map.conf" \
   sh frontend/docker-entrypoint.d/40-faro-origin-map.sh
+OBSERVABILITY_MODE=basic \
+OBSERVABILITY_LOCATIONS_OUTPUT="$nginx_validation_dir/basic/generated/observability-locations.conf" \
+  sh frontend/docker-entrypoint.d/50-observability-locations.sh
+docker run --rm \
+  --add-host backend:127.0.0.1 \
+  -v "$project_dir/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+  -v "$nginx_validation_dir/basic/00-faro-origin-map.conf:/etc/nginx/conf.d/00-faro-origin-map.conf:ro" \
+  -v "$nginx_validation_dir/basic/generated:/etc/nginx/generated:ro" \
+  nginx:alpine nginx -t
+
+OBSERVABILITY_MODE=full \
+FARO_ALLOWED_ORIGINS=https://admin.example.com \
+FARO_ORIGIN_MAP_OUTPUT="$nginx_validation_dir/full/00-faro-origin-map.conf" \
+  sh frontend/docker-entrypoint.d/40-faro-origin-map.sh
+OBSERVABILITY_MODE=full \
+OBSERVABILITY_LOCATIONS_OUTPUT="$nginx_validation_dir/full/generated/observability-locations.conf" \
+  sh frontend/docker-entrypoint.d/50-observability-locations.sh
 docker run --rm \
   --add-host backend:127.0.0.1 \
   --add-host grafana:127.0.0.1 \
   --add-host alloy:127.0.0.1 \
   -v "$project_dir/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
-  -v "$nginx_validation_dir/00-faro-origin-map.conf:/etc/nginx/conf.d/00-faro-origin-map.conf:ro" \
+  -v "$nginx_validation_dir/full/00-faro-origin-map.conf:/etc/nginx/conf.d/00-faro-origin-map.conf:ro" \
+  -v "$nginx_validation_dir/full/generated:/etc/nginx/generated:ro" \
   nginx:alpine nginx -t
 
 echo "Observability static, Compose and image-native configuration checks passed."

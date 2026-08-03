@@ -1,6 +1,16 @@
 # 可观测性生产部署
 
-本文面向一台单机 Docker Compose 主机。基线是 4 vCPU、8 GiB RAM、80 GiB 可用磁盘；日请求量约 100,000，超过容量边界时按[容量规划](./capacity-planning.md)迁移存储。
+本文面向一台单机 Docker Compose 主机。`basic` 是默认模式，只运行 frontend、backend、db、redis、minio 五个服务。完整 14 服务 `full` 模式的基线是 4 vCPU、8 GiB RAM、80 GiB 可用磁盘；日请求量约 100,000，超过容量边界时按[容量规划](./capacity-planning.md)迁移存储。
+
+```bash
+# 本地默认 basic
+docker compose up -d
+
+# 本地显式 full
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
+```
+
+basic 保留操作/登录审计、可靠投递、请求 ID、脱敏和结构化 stdout。访问日志、错误中心、告警、归档等高级 API 以及 Nginx 的 Grafana/Faro 入口返回 404。切回 basic 只停止新增高级日志采集，不执行 Prisma migration 回退，不删除高级日志表或历史行。
 
 ## 外部入口与前置条件
 
@@ -22,9 +32,13 @@ openssl rand -base64 48 # JWT_SECRET、JWT_REFRESH_SECRET、LOG_EXPORT_DOWNLOAD_
 openssl rand -hex 32    # INTERNAL_METRICS_TOKEN、GRAFANA_WEBHOOK_TOKEN
 ```
 
-生产 `.env` 至少包含 `DB_PASSWORD`、`DATABASE_URL`、`REDIS_PASSWORD`、`FILE_BASE_URL`、`JWT_SECRET`、`JWT_REFRESH_SECRET`、`TENANCY_MODE`、`DEFAULT_TENANT_ID`（single 模式）、`MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`MINIO_BUCKET_NAME`、`GRAFANA_ADMIN_USER`、`GRAFANA_ADMIN_PASSWORD`、`GRAFANA_DOMAIN`、`PUBLIC_BASE_URL`、`FARO_ALLOWED_ORIGINS`、`INTERNAL_METRICS_TOKEN`、`GRAFANA_WEBHOOK_TOKEN`、`LOG_EXPORT_DOWNLOAD_SECRET` 和 `CORS_ORIGINS`。Compose 生产服务还显式设置 `OTEL_ENABLED`、`OTEL_EXPORTER_OTLP_ENDPOINT`、`ENABLE_SWAGGER` 和 `VITE_GRAFANA_BASE_URL`；每个敏感值都应为随机、互不相同的生产值。
+生产 core `.env` 至少包含 `DB_PASSWORD`、`DATABASE_URL`、`REDIS_PASSWORD`、`FILE_BASE_URL`、`JWT_SECRET`、`JWT_REFRESH_SECRET`、`TENANCY_MODE`、`DEFAULT_TENANT_ID`（single 模式）、`MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`MINIO_BUCKET_NAME` 和 `CORS_ORIGINS`。
+
+只有 full 覆盖文件要求 `GRAFANA_ADMIN_USER`、`GRAFANA_ADMIN_PASSWORD`、`GRAFANA_DOMAIN`、`PUBLIC_BASE_URL`、`FARO_ALLOWED_ORIGINS`、`INTERNAL_METRICS_TOKEN`、`GRAFANA_WEBHOOK_TOKEN`、`LOG_EXPORT_DOWNLOAD_SECRET`、`OTEL_ENABLED` 和 `OTEL_EXPORTER_OTLP_ENDPOINT`。`OBSERVABILITY_MODE` 与 `VITE_OBSERVABILITY_MODE` 只接受 `basic` 或 `full`；Compose 覆盖文件会设置正确值。每个敏感值都应为随机、互不相同的生产值。
 
 ## 首次部署顺序
+
+默认生产 basic：
 
 ```bash
 set -euo pipefail
@@ -33,10 +47,23 @@ docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d db
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml ps
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend pnpm prisma migrate deploy
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend pnpm prisma:seed
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
+docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml ps
 curl -fsS https://<服务器域名>/health
+```
+
+显式生产 full 使用四个文件，顺序不可交换：
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml ps
 curl -fsS https://<服务器域名>/grafana/api/health
+```
+
+staging full 使用：
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.staging.yaml -f docker-compose.observability.staging.yaml up -d --build
 ```
 
 迁移顺序固定为：备份 PostgreSQL → 拉取并校验镜像 → 启动 db/redis/minio → `prisma migrate deploy` → `prisma:seed`（仅初始化/幂等种子）→ 启动全部服务 → 健康与权限冒烟。迁移是前向、追加式；不要在生产执行 `migrate dev`。
@@ -49,7 +76,7 @@ Grafana 的 datasources、dashboards、alert rules、contact points 和 policies
 
 ```bash
 node --test scripts/verify-observability-config.test.mjs scripts/verify-grafana-assets.test.mjs
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec grafana wget -qO- http://localhost:3000/api/health
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec grafana wget -qO- http://localhost:3000/api/health
 ```
 
 旧权限兼容窗口：先保留 `system:log:view` 只读访问，逐步授予新的 `system:log-*:view/manage` 和 `platform:log-*:view/manage`，完成兼容权限迁移与移除前先确认审计记录；不要直接删除角色或菜单导致现有管理员失去回滚入口。
@@ -60,8 +87,8 @@ docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec gra
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec -T db \
   pg_dump -U postgres -d platform_db --format=custom --file=/var/lib/postgresql/data/pre-observability.dump
 node --test scripts/verify-observability-docs.test.mjs scripts/verify-observability-config.test.mjs scripts/verify-grafana-assets.test.mjs
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec backend wget -qO- http://localhost:3001/internal/metrics
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec prometheus wget -qO- http://localhost:9090/-/ready
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec backend wget -qO- http://localhost:3001/internal/metrics
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec prometheus wget -qO- http://localhost:9090/-/ready
 ```
 
 备份目标包括 PostgreSQL custom dump、MinIO `log-archives/` 对象、Grafana provisioning 文件和 Prometheus/Loki/Tempo 命名卷；详见[归档恢复](./archive-restore-runbook.md)中的 PostgreSQL、MinIO 和 Grafana provisioning 备份。备份成功后再宣布升级完成。

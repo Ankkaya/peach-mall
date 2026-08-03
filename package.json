@@ -14,7 +14,10 @@
     "test:platform-navigation": "node --experimental-strip-types frontend/src/utils/platform-navigation.test.mjs",
     "test:tenant-menu-grants": "node --experimental-strip-types frontend/src/utils/tenant-menu-grants.test.mjs",
     "test:platform-date-range": "node --experimental-strip-types frontend/src/utils/platform-date-range.test.mjs",
+    "test:observability-mode": "node --experimental-strip-types frontend/src/observability/observability-mode.test.mjs",
     "test:observability": "node scripts/test-observability-stack.mjs",
+    "test:observability:static": "node --test scripts/verify-observability-config.test.mjs scripts/verify-observability-docs.test.mjs scripts/verify-grafana-assets.test.mjs scripts/test-observability-stack.test.mjs",
+    "test:frontend:observability": "node --experimental-strip-types frontend/src/observability/observability-mode.test.mjs && node --experimental-strip-types frontend/src/observability/faro-config.test.mjs && node --experimental-strip-types frontend/src/utils/platform-navigation.test.mjs && node --experimental-strip-types frontend/src/utils/system-log-ui-security.test.mjs",
     "test:privacy": "node scripts/test-log-privacy.mjs",
     "test:load:observability": "node scripts/run-observability-load.mjs"
   }

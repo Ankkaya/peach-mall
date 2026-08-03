@@ -1,12 +1,14 @@
 # 审计、队列与日常运维
 
+可靠操作/登录审计在 basic 与 full 都存在；`/internal/metrics`、告警、异步导出和高级运维端点仅在用 common + environment observability 覆盖文件启动的 full 模式可用。
+
 ## 事件与可靠投递
 
 普通审计经 Redis durable queue 投递，失败时写 PostgreSQL fallback；授权、密码和跨租户动作在同一 PostgreSQL 事务写 outbox。worker 通过 `eventId` 幂等，重试耗尽写 dead letter，管理员只能在明确权限下重放并产生新审计事件。
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec backend wget -qO- http://localhost:3001/internal/metrics | grep -E 'audit_delivery|queue'
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec redis redis-cli -a "$REDIS_PASSWORD" LLEN bull:audit:wait
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec backend wget -qO- http://localhost:3001/internal/metrics | grep -E 'audit_delivery|queue'
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec redis redis-cli -a "$REDIS_PASSWORD" LLEN bull:audit:wait
 ```
 
 队列 backlog：先确认消费者与 Redis，再观察 lag 是否下降；不要手工删除队列。dead letter：导出事件 ID、错误类别和重试次数，修复依赖后按批次重放，仍失败则保留并升级。绝不改写原事件 payload。

@@ -1,5 +1,7 @@
 # 日志隐私与数据契约
 
+PostgreSQL 审计与 stdout 脱敏适用于 basic/full；Faro、Loki、Tempo、异常/告警、归档恢复和高级导出检查以 common + environment observability 覆盖文件启动的 full 模式为前提。
+
 ## 禁止采集
 
 密码、JWT/refresh token、Authorization/Cookie、API key、密钥、私钥、证书、签名 URL、文件正文、个人数据配置字段永远不得进入 Pino、PostgreSQL、Redis job payload、Loki、Tempo、MinIO 或 Faro。URL 中的用户/租户/资源 ID 仅保留路由模板；指标禁止使用 requestId、traceId、tenantId、userId、IP、原始 URL、错误消息和目标 ID 标签。

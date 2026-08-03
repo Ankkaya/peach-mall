@@ -9,12 +9,15 @@ function Show-Usage {
   Write-Host @"
 Usage: .\start-local.ps1 [-Reset]
 
-Starts the local Docker environment safely.
+Starts the five-service local CRUD environment in basic observability mode.
 
 Options:
   -Reset    Stop containers and delete local Docker volumes before starting.
             This removes PostgreSQL, Redis, and MinIO local data.
   -Help     Show this help.
+
+Full observability (14 services) is opt-in:
+  docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
 "@
 }
 
@@ -172,6 +175,7 @@ function Wait-Http {
 
 Write-Step "Starting local development environment..."
 Write-Step "Compose mode: $script:ComposeMode"
+Write-Step "Observability: basic (5 services). Use the documented overlay command for full mode."
 
 if ($Reset) {
   Write-WarningMessage "-Reset selected: local PostgreSQL, Redis, and MinIO Docker volumes will be deleted."

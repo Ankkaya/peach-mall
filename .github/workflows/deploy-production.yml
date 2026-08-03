@@ -26,6 +26,8 @@ jobs:
           envs: TARGET_DIR,REPO_URL,BRANCH
           script: |
             set -e
+            echo "Deploying five-service core stack (OBSERVABILITY_MODE=basic)."
+            echo "Full observability is an explicit operator-managed overlay and is not started by this workflow."
 
             # 1. 拉取最新代码
             if [ ! -d "$TARGET_DIR/.git" ]; then
@@ -63,8 +65,8 @@ jobs:
             # 6. 执行数据库迁移（⚠️ 正式环境不执行 seed）
             docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend npx prisma migrate deploy
 
-            # 7. 启动所有服务
-            docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
+            # 7. 启动五个核心服务（basic 模式）
+            docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --remove-orphans
 
             # 8. 健康检查
             echo "Performing health check..."

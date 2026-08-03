@@ -64,10 +64,33 @@ jobs:
           pnpm prisma db push
           pnpm test --runInBand
 
+      - name: Verify backend observability modes and module boundaries
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db?schema=public
+        run: |
+          OBSERVABILITY_MODE=basic pnpm jest --runInBand src/common/observability/observability-mode.spec.ts src/app.module.spec.ts src/domains/system-logs/system-logs.controller.spec.ts src/domains/platform-logs/platform-logs.controller.spec.ts
+          OBSERVABILITY_MODE=full pnpm jest --runInBand src/common/observability src/domains/system-logs src/domains/platform-logs
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Verify frontend observability mode, navigation, and Faro policy
+        run: pnpm test:frontend:observability
+
+      - name: Verify core and optional observability deployment contracts
+        env:
+          MINIO_ROOT_USER: ci-minio
+          MINIO_ROOT_PASSWORD: ci-minio-password
+        run: pnpm test:observability:static
+
+      - name: Validate Compose merges and generated Nginx configurations
+        run: sh scripts/verify-observability-config.sh --require-runtime
+
       - name: Build frontend
         working-directory: frontend
+        env:
+          VITE_OBSERVABILITY_MODE: basic
+          VITE_FARO_ENABLED: "false"
         run: pnpm build

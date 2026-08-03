@@ -126,7 +126,7 @@ test('backend contact point sends FIRING and RESOLVED with the same protected to
   const [contactPoints, policies, production, backendController] = await Promise.all([
     source('observability/grafana/provisioning/alerting/contact-points.yml'),
     source('observability/grafana/provisioning/alerting/policies.yml'),
-    source('docker-compose.production.yaml'),
+    source('docker-compose.observability.production.yaml'),
     source('backend/src/domains/system-logs/grafana-webhook.controller.ts'),
   ])
   assert.match(contactPoints, /disableResolveMessage: false/)

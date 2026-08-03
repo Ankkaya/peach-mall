@@ -4,9 +4,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export const REQUIRED_CORE_SERVICES = Object.freeze([
+  'backend', 'db', 'frontend', 'minio', 'redis',
+]);
+export const REQUIRED_OBSERVABILITY_SERVICES = Object.freeze([
+  'grafana', 'alloy', 'loki', 'tempo', 'prometheus', 'postgres-exporter',
+  'redis-exporter', 'node-exporter', 'cadvisor',
+]);
 export const REQUIRED_STACK_SERVICES = Object.freeze([
-  'backend', 'grafana', 'alloy', 'loki', 'tempo', 'prometheus',
-  'postgres-exporter', 'redis-exporter', 'node-exporter', 'cadvisor',
+  ...REQUIRED_CORE_SERVICES, ...REQUIRED_OBSERVABILITY_SERVICES,
 ]);
 export const REQUIRED_CORRELATION_SURFACES = Object.freeze([
   'response-header', 'access-log', 'error-log', 'structured-log', 'trace', 'frontend-aggregate',
@@ -36,13 +42,17 @@ export function parseRuntimeMode(args) {
   return { requireRuntime: args.includes('--require-runtime') };
 }
 
-export function validateStaticStack({ compose, files, rootPackage }) {
-  const missingServices = REQUIRED_STACK_SERVICES.filter((name) =>
-    !new RegExp(`^  ${escapeRegex(name)}:`, 'm').test(compose));
+export function validateStaticStack({ coreCompose, observabilityCompose, files, rootPackage }) {
+  const missingCoreServices = REQUIRED_CORE_SERVICES.filter((name) =>
+    !new RegExp(`^  ${escapeRegex(name)}:`, 'm').test(coreCompose));
+  const unexpectedCoreServices = REQUIRED_OBSERVABILITY_SERVICES.filter((name) =>
+    new RegExp(`^  ${escapeRegex(name)}:`, 'm').test(coreCompose));
+  const missingObservabilityServices = REQUIRED_OBSERVABILITY_SERVICES.filter((name) =>
+    !new RegExp(`^  ${escapeRegex(name)}:`, 'm').test(observabilityCompose));
   const missingFiles = REQUIRED_FILES.filter((name) => !files.has(name));
   const requiredScripts = ['test:observability', 'test:privacy', 'test:load:observability'];
   const missingScripts = requiredScripts.filter((name) => !rootPackage?.scripts?.[name]);
-  if (missingServices.length || missingFiles.length || missingScripts.length) {
+  if (missingCoreServices.length || unexpectedCoreServices.length || missingObservabilityServices.length || missingFiles.length || missingScripts.length) {
     throw new Error('Missing observability acceptance services, files, or root scripts.');
   }
 }
@@ -160,12 +170,13 @@ async function runRuntimeStackHealth() {
 export async function main(args = process.argv.slice(2)) {
   const { requireRuntime } = parseRuntimeMode(args);
   const projectRoot = resolve(import.meta.dirname, '..');
-  const compose = readFileSync(resolve(projectRoot, 'docker-compose.yaml'), 'utf8');
+  const coreCompose = readFileSync(resolve(projectRoot, 'docker-compose.yaml'), 'utf8');
+  const observabilityCompose = readFileSync(resolve(projectRoot, 'docker-compose.observability.yaml'), 'utf8');
   const rootPackage = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf8'));
   const files = new Set(REQUIRED_FILES.filter((name) => {
     try { readFileSync(resolve(projectRoot, name)); return true; } catch { return false; }
   }));
-  validateStaticStack({ compose, files, rootPackage });
+  validateStaticStack({ coreCompose, observabilityCompose, files, rootPackage });
 
   const runtimeEnabled = process.env.OBSERVABILITY_RUNTIME_TESTS === 'true';
   if (!runtimeEnabled) {

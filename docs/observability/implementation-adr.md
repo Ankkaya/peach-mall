@@ -2,6 +2,8 @@
 
 本文逐节对照设计 `docs/superpowers/specs/2026-07-31-logging-observability-design.md`。`已实现`仅表示代码/静态测试有证据；`未验证`表示需要部署机运行；`偏差`表示实现刻意收窄或依赖外部条件。
 
+2026-08-03 分层决策：默认 `basic` 只加载五个核心容器和基础审计边界；`docker-compose.observability.yaml` 及环境观测覆盖显式恢复完整 14 服务。Nginx 在启动时生成 basic 404 或 full 动态 DNS 代理。该切换保留 Prisma schema、迁移和历史数据。
+
 | 设计章节 | 状态与证据 |
 |---|---|
 | 设计 §1 | 已实现：目标范围由 Tasks 1–16 覆盖；运行验收见 acceptance |
@@ -30,6 +32,6 @@
 ## 关键偏差与决策
 
 1. 当前工作区没有 Docker、PostgreSQL、MinIO 或 k6，因此没有伪造 migration、restart、provisioning、archive roundtrip、privacy runtime、FIRING/RESOLVED 或负载结果。
-2. Grafana 仅通过 Nginx `/grafana/` 暴露；Alloy/Loki/Tempo/Prometheus/exporter 管理端口保持内部网络，符合安全边界但不能从本机直接 curl 验证。
+2. Grafana 仅在 full 模式通过 Nginx `/grafana/` 暴露；Alloy/Loki/Tempo/Prometheus/exporter 管理端口保持内部网络，符合安全边界但不能从本机直接 curl 验证。
 3. 归档恢复采用 staging 后显式 merge，增加人工复核步骤；这是对不可逆删除风险的收窄，不改变 eventId 幂等契约。
 4. source map 只上传到受限内部端点并从发布包删除；若部署组织没有该端点，应保持上传步骤 PENDING，不得把 map 放进公网镜像。

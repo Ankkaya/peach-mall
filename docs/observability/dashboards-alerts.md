@@ -1,5 +1,7 @@
 # Dashboard、告警与值班
 
+本手册只适用于已用 common + environment observability 覆盖文件启动的 full 模式；basic 不提供 Grafana、Prometheus、告警 webhook 或高级日志页面。
+
 ## 已 provision 的 Dashboard
 
 Grafana `/grafana/` 中 provision 六类 Dashboard：请求/错误、审计可靠性、登录安全、队列与任务、租户/平台概览、基础设施容量。Loki、Tempo、Prometheus 均使用低基数查询；`requestId` 和 `traceId` 只作为 JSON 字段过滤或跳转，不作为指标标签。
@@ -23,7 +25,7 @@ Grafana `/grafana/` 中 provision 六类 Dashboard：请求/错误、审计可�
 node --test scripts/verify-grafana-assets.test.mjs
 # 部署机执行，确认 Prometheus target 与规则
 curl -fsS https://<服务器域名>/grafana/api/health
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml exec prometheus wget -qO- http://localhost:9090/api/v1/targets
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml exec prometheus wget -qO- http://localhost:9090/api/v1/targets
 ```
 
 演练应在 staging 触发受控队列延迟，观察 Grafana 进入 `FIRING`，处理后恢复为 `RESOLVED`；再用带鉴权的后端 webhook 验证去重。真实环境演练结果登记到[验收证据](./acceptance-evidence.md)。

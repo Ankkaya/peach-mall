@@ -45,7 +45,13 @@ pnpm install
 pnpm dev                   # http://localhost:5173
 ```
 
-### Docker 一键启动
+### Docker 一键启动（默认 basic）
+
+默认 `basic` 模式只启动 `frontend`、`backend`、`db`、`redis`、`minio` 五个服务：
+
+```bash
+docker compose up -d
+```
 
 默认启动会保留本地 Docker 数据卷，不会删除 PostgreSQL、Redis、MinIO 的已有数据。
 
@@ -67,7 +73,15 @@ pnpm dev                   # http://localhost:5173
 ./start-local.ps1 -Reset
 ```
 
-脚本会检查 Docker / Docker Compose、基础服务健康状态、数据库迁移、种子数据、后端 `/health` 和前端访问状态。常规开发不要使用 reset，除非你明确希望清空本地数据库和对象存储数据。
+脚本会检查 Docker / Docker Compose、五个基础服务的健康状态、数据库迁移、种子数据、后端 `/health` 和前端访问状态。常规开发不要使用 reset，除非你明确希望清空本地数据库和对象存储数据。
+
+完整日志、指标、Trace 和 Grafana 是显式启用的 `full` 模式，共 14 个服务：
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
+```
+
+basic 模式仍保留请求 ID、结构化 stdout、可靠操作审计和登录日志；高级日志 API 与 `/grafana`、`/collect/faro` 返回 404。切换模式不会删除 Prisma 日志表或历史数据。
 
 启动后访问：
 - 前端管理后台: http://localhost:8080
@@ -79,7 +93,7 @@ pnpm dev                   # http://localhost:5173
 
 ## 模板包含什么
 
-### 后端模块（8 个 domain）
+### 后端模块（12 个 domain）
 
 | 模块 | 路径 | 说明 |
 |---|---|---|
@@ -91,6 +105,10 @@ pnpm dev                   # http://localhost:5173
 | dictionaries | `domains/dictionaries/` | 数据字典类型/字典项 CRUD |
 | system-logs | `domains/system-logs/` | 操作日志查询（自动记录） |
 | upload-records | `domains/upload-records/` | 文件上传审计记录 |
+| saas | `domains/saas/` | 租户、套餐、订阅与配额 |
+| platform-auth | `domains/platform-auth/` | 平台控制台认证 |
+| platform-accounts | `domains/platform-accounts/` | 平台账号管理 |
+| platform-logs | `domains/platform-logs/` | 跨租户平台审计与完整日志查询 |
 
 ### 基础设施
 
@@ -119,7 +137,9 @@ pnpm dev                   # http://localhost:5173
 | 菜单管理 | `views/menus/` |
 | 系统配置 | `views/system-settings/` |
 | 字典管理 | `views/dictionaries/` |
-| 操作日志 | `views/system-logs/` |
+| 租户系统页 | `views/system/` |
+| 租户日志 | `views/system/logs/` |
+| 平台控制台 | `views/platform/` |
 | 上传记录 | `views/upload-records/` |
 
 ### 工程脚手架
@@ -152,20 +172,28 @@ pnpm generate:module -- --name brands --title 品牌管理 --permission system:b
 ### 测试环境
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.staging.yaml up -d
+# 默认 basic（5 个服务）
+docker compose -f docker-compose.yaml -f docker-compose.staging.yaml up -d --build --remove-orphans
+
+# 显式 full（14 个服务）
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.staging.yaml -f docker-compose.observability.staging.yaml up -d --build
 ```
 
 ### 正式环境
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
+# 默认 basic（5 个服务）
+docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
+
+# 显式 full（14 个服务）
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml up -d --build
 ```
 
 > 正式/测试环境的敏感值通过服务器 `.env` 文件注入，参考 `.env.example`。
 
 ### 生产可观测性与运维
 
-生产外网入口固定为 `https://<服务器域名>/`，Grafana 固定为 `https://<服务器域名>/grafana/`；数据库、Redis、MinIO 和 Grafana 栈管理端口只在 Docker 内网开放。Grafana OSS 软件许可免费，但服务器、存储、流量和运维仍有成本。
+仅 full 模式提供 Grafana。生产外网入口固定为 `https://<服务器域名>/`，Grafana 固定为 `https://<服务器域名>/grafana/`；数据库、Redis、MinIO 和 Grafana 栈管理端口只在 Docker 内网开放。Grafana OSS 软件许可免费，但服务器、存储、流量和运维仍有成本。
 
 - [部署与升级](./docs/observability/deployment.md)
 - [Dashboard 与告警](./docs/observability/dashboards-alerts.md)
@@ -182,7 +210,7 @@ docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
 platform-template/
 ├── backend/
 │   ├── src/
-│   │   ├── domains/            # 业务模块（8 个基座模块）
+│   │   ├── domains/            # 业务模块（12 个 domain）
 │   │   ├── infrastructure/     # 技术基础设施
 │   │   ├── common/             # 过滤器/拦截器
 │   │   ├── app.module.ts       # 根模块
@@ -204,8 +232,11 @@ platform-template/
 │   └── package.json
 ├── .github/workflows/          # CI/CD
 ├── docker-compose.yaml         # 本地开发
+├── docker-compose.observability.yaml # 可选完整观测栈
 ├── docker-compose.staging.yaml
+├── docker-compose.observability.staging.yaml
 ├── docker-compose.production.yaml
+├── docker-compose.observability.production.yaml
 ├── .env.example
 └── docs/
     └── add-module.md           # 新增模块教程

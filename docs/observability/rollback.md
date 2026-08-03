@@ -2,6 +2,12 @@
 
 回滚原则：先停止发布、保留数据和证据，再回退应用镜像；数据库迁移只允许兼容性修复。紧急窗口内不得 drop 新列/新表、不得删除归档对象、不得清空队列或卷。
 
+从 full 回退到默认 basic 时，使用核心生产命令重新创建 frontend/backend，并停止九个可选服务。basic 的高级日志 API 与 Grafana/Faro 入口会返回 404；这不会删除任何 Prisma 日志表、历史数据或命名卷。
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
+```
+
 | 任务 | 回滚边界 |
 |---|---|
 | Task 1 | 回退 logger/middleware，保留已写日志与 requestId 列 |

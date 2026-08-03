@@ -1,6 +1,20 @@
 # 自托管可观测性栈
 
-本目录预置 Grafana OSS、Loki、Tempo、Prometheus 与 Alloy，适用于单机 Docker Compose、日请求量约十万以内的部署。全部组件均为自托管 OSS，不依赖 Grafana Cloud 或 Enterprise 付费能力。
+本目录预置可选的 Grafana OSS、Loki、Tempo、Prometheus 与 Alloy，适用于单机 Docker Compose、日请求量约十万以内的部署。全部组件均为自托管 OSS，不依赖 Grafana Cloud 或 Enterprise 付费能力。
+
+默认 `basic` 模式只有五个核心服务，不加载本目录的九个可观测性服务：
+
+```bash
+docker compose up -d
+```
+
+本地显式启用 14 服务 `full` 模式：
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
+```
+
+basic 模式下高级日志 API、`/grafana` 和 `/collect/faro` 返回 404；请求 ID、结构化 stdout、操作审计和登录日志仍然可用。停止 full 采集不会删除 Prisma 高级日志表、历史行或观测命名卷。
 
 ## 安全边界
 
@@ -40,7 +54,7 @@ openssl rand -hex 32     # INTERNAL_METRICS_TOKEN
 openssl rand -hex 32     # GRAFANA_WEBHOOK_TOKEN
 ```
 
-生产 Compose 还要求 `MINIO_ROOT_USER`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`GRAFANA_ADMIN_USER`、`GRAFANA_DOMAIN`、`PUBLIC_BASE_URL` 和 `FARO_ALLOWED_ORIGINS`。`PUBLIC_BASE_URL` 使用不带尾斜杠的外部地址，例如 `https://admin.example.com`；`FARO_ALLOWED_ORIGINS` 应是同一个浏览器 Origin。
+生产 full Compose 还要求 `MINIO_ROOT_USER`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`GRAFANA_ADMIN_USER`、`GRAFANA_DOMAIN`、`PUBLIC_BASE_URL` 和 `FARO_ALLOWED_ORIGINS`。`PUBLIC_BASE_URL` 使用不带尾斜杠的外部地址，例如 `https://admin.example.com`；`FARO_ALLOWED_ORIGINS` 应是同一个浏览器 Origin。
 
 ## 验证
 
@@ -54,7 +68,7 @@ scripts/verify-observability-config.sh
 运行后只应从外部看到前端端口：
 
 ```bash
-docker compose -f docker-compose.yaml -f docker-compose.production.yaml ps
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.production.yaml -f docker-compose.observability.production.yaml ps
 curl -fsS https://admin.example.com/grafana/api/health
 ```
 

@@ -1,16 +1,14 @@
-# 基础服务定义 — 所有环境共用
-# 使用方式：
-#   本地开发: docker compose up -d
-#   测试环境: docker compose -f docker-compose.yaml -f docker-compose.staging.yaml up -d
-#   正式环境: docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d
+# Core CRUD services shared by every environment.
+# Default (basic, five services): docker compose up -d
+# Full observability: docker compose -f docker-compose.yaml -f docker-compose.observability.yaml up -d --build
 
 services:
   minio:
     image: minio/minio:RELEASE.2025-04-22T22-12-26Z
     container_name: platform-minio
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?必须设置 MINIO_ROOT_USER，禁止使用默认凭据}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?必须设置 MINIO_ROOT_PASSWORD，禁止使用默认凭据}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?must set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?must set MINIO_ROOT_PASSWORD}
       MINIO_PROMETHEUS_AUTH_TYPE: public
     command: server /data --console-address ":9001"
     ports:
@@ -28,7 +26,6 @@ services:
       start_period: 15s
     networks:
       - app-net
-      - observability-net
 
   db:
     image: postgres:16-alpine
@@ -51,7 +48,6 @@ services:
       start_period: 10s
     networks:
       - app-net
-      - observability-net
 
   redis:
     image: redis:8-alpine
@@ -73,7 +69,6 @@ services:
       start_period: 5s
     networks:
       - app-net
-      - observability-net
 
   backend:
     build:
@@ -99,11 +94,8 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET_NAME: platform
-      OTEL_ENABLED: ${OTEL_ENABLED:-true}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
-      INTERNAL_METRICS_TOKEN: ${INTERNAL_METRICS_TOKEN:-development-metrics-token-change-me-0001}
-      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:-development-webhook-token-change-me-0001}
-      LOG_EXPORT_DOWNLOAD_SECRET: ${LOG_EXPORT_DOWNLOAD_SECRET:-development-log-export-secret-change-me-0001}
+      OBSERVABILITY_MODE: basic
+      OTEL_ENABLED: "false"
     depends_on:
       db:
         condition: service_healthy
@@ -111,354 +103,41 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-      alloy:
-        condition: service_healthy
     ports:
       - "3001:3001"
     expose:
       - "3001"
     networks:
       - app-net
-      - observability-net
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_FARO_ENABLED: ${VITE_FARO_ENABLED:-true}
-        VITE_FARO_URL: /collect/faro
-        VITE_FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:-http://localhost:8080}
-        VITE_GRAFANA_BASE_URL: /grafana/
-        VITE_GRAFANA_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:-http://localhost:8080}
+        VITE_OBSERVABILITY_MODE: basic
+        VITE_FARO_ENABLED: "false"
+        VITE_FARO_URL: ""
+        VITE_FARO_ALLOWED_ORIGINS: ""
+        VITE_GRAFANA_BASE_URL: ""
+        VITE_GRAFANA_ALLOWED_ORIGINS: ""
     container_name: platform-frontend
     environment:
-      FARO_ALLOWED_ORIGINS: ${FARO_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      OBSERVABILITY_MODE: basic
+      VITE_OBSERVABILITY_MODE: basic
+      VITE_FARO_ENABLED: "false"
     depends_on:
       backend:
         condition: service_started
-      grafana:
-        condition: service_healthy
-      alloy:
-        condition: service_healthy
     ports:
       - "8080:8080"
     networks:
       - app-net
-      - observability-net
-
-  grafana:
-    image: grafana/grafana:12.0.2
-    container_name: platform-grafana
-    restart: unless-stopped
-    environment:
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_AUTH_DISABLE_LOGIN_FORM: "false"
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-development-only-change-me}
-      GF_SECURITY_COOKIE_SECURE: ${GRAFANA_COOKIE_SECURE:-false}
-      GF_SECURITY_COOKIE_SAMESITE: strict
-      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:-localhost}
-      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:8080/grafana/}
-      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_USERS_ALLOW_ORG_CREATE: "false"
-      GF_LOG_MODE: console
-      GRAFANA_WEBHOOK_TOKEN: ${GRAFANA_WEBHOOK_TOKEN:-development-webhook-token-change-me-0001}
-    expose:
-      - "3000"
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3000/api/health | grep -q '\"database\"'"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  loki:
-    image: grafana/loki:3.5.1
-    container_name: platform-loki
-    restart: unless-stopped
-    command: ["-config.file=/etc/loki/config.yaml"]
-    expose:
-      - "3100"
-    volumes:
-      - loki-data:/loki
-      - ./observability/loki/config.yaml:/etc/loki/config.yaml:ro
-    healthcheck:
-      test: ["CMD", "/usr/bin/loki", "-version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          memory: 768M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  tempo:
-    image: grafana/tempo:2.8.1
-    container_name: platform-tempo
-    restart: unless-stopped
-    command: ["-config.file=/etc/tempo/config.yaml"]
-    expose:
-      - "3200"
-      - "4317"
-      - "4318"
-    volumes:
-      - tempo-data:/var/tempo
-      - ./observability/tempo/config.yaml:/etc/tempo/config.yaml:ro
-    healthcheck:
-      test: ["CMD", "/tempo", "-version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          memory: 768M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  prometheus:
-    image: prom/prometheus:v3.4.1
-    container_name: platform-prometheus
-    restart: unless-stopped
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=30d
-      - --storage.tsdb.retention.size=20GB
-      - --web.enable-remote-write-receiver
-      - --web.enable-lifecycle
-    expose:
-      - "9090"
-    volumes:
-      - prometheus-data:/prometheus
-      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
-    healthcheck:
-      test: ["CMD", "/bin/prometheus", "--version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  alloy:
-    image: grafana/alloy:v1.9.1
-    container_name: platform-alloy
-    restart: unless-stopped
-    command:
-      - run
-      - /etc/alloy/config.alloy
-      - --server.http.listen-addr=0.0.0.0:12345
-      - --storage.path=/var/lib/alloy/data
-    environment:
-      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-development}
-    expose:
-      - "12345"
-      - "12347"
-      - "4317"
-      - "4318"
-    volumes:
-      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - alloy-data:/var/lib/alloy/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    depends_on:
-      loki:
-        condition: service_healthy
-      tempo:
-        condition: service_healthy
-      prometheus:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/bin/alloy", "--version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.17.1
-    container_name: platform-postgres-exporter
-    restart: unless-stopped
-    environment:
-      DATA_SOURCE_NAME: postgresql://postgres:${DB_PASSWORD:-postgres}@db:5432/platform_db?sslmode=disable
-    expose:
-      - "9187"
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/bin/postgres_exporter", "--version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    deploy:
-      resources:
-        limits:
-          memory: 128M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  redis-exporter:
-    image: oliver006/redis_exporter:v1.74.0
-    container_name: platform-redis-exporter
-    restart: unless-stopped
-    environment:
-      REDIS_ADDR: redis://redis:6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123}
-    expose:
-      - "9121"
-    depends_on:
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/redis_exporter", "--version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    deploy:
-      resources:
-        limits:
-          memory: 128M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  node-exporter:
-    image: prom/node-exporter:v1.9.1
-    container_name: platform-node-exporter
-    restart: unless-stopped
-    command:
-      - --path.rootfs=/host
-      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/containers/storage/.+)($$|/)
-    expose:
-      - "9100"
-    volumes:
-      - /:/host:ro,rslave
-    healthcheck:
-      test: ["CMD", "/bin/node_exporter", "--version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    deploy:
-      resources:
-        limits:
-          memory: 128M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
-
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1
-    container_name: platform-cadvisor
-    restart: unless-stopped
-    privileged: false
-    expose:
-      - "8080"
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
-      - /dev/disk:/dev/disk:ro
-    devices:
-      - /dev/kmsg:/dev/kmsg
-    healthcheck:
-      test: ["CMD", "/usr/bin/cadvisor", "-version"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks:
-      - observability-net
 
 volumes:
   db-data:
   minio-data:
   redis-data:
-  grafana-data:
-  loki-data:
-  tempo-data:
-  prometheus-data:
-  alloy-data:
 
 networks:
   app-net:
-  observability-net:
-    internal: true

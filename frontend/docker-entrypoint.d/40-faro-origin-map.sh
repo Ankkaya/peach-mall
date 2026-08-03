@@ -2,8 +2,27 @@
 set -eu
 
 allowed_origins=${FARO_ALLOWED_ORIGINS:-}
+observability_mode=${OBSERVABILITY_MODE:-basic}
+if [ "$observability_mode" != "basic" ] && [ "$observability_mode" != "full" ]; then
+    echo "OBSERVABILITY_MODE must be basic or full." >&2
+    exit 1
+fi
+
+output=${FARO_ORIGIN_MAP_OUTPUT:-/etc/nginx/conf.d/00-faro-origin-map.conf}
+temporary=${output}.tmp
+mkdir -p "$(dirname "$output")"
+
+if [ "$observability_mode" = "basic" ]; then
+    printf '%s\n' \
+        'map $http_origin $faro_allowed_origin {' \
+        '    default "";' \
+        '}' > "$temporary"
+    mv "$temporary" "$output"
+    exit 0
+fi
+
 if [ -z "$allowed_origins" ]; then
-    echo "FARO_ALLOWED_ORIGINS must contain at least one exact http(s) origin." >&2
+    echo "FARO_ALLOWED_ORIGINS must contain at least one exact http(s) origin in full mode." >&2
     exit 1
 fi
 case "$allowed_origins" in
@@ -12,9 +31,6 @@ case "$allowed_origins" in
         exit 1
         ;;
 esac
-
-output=${FARO_ORIGIN_MAP_OUTPUT:-/etc/nginx/conf.d/00-faro-origin-map.conf}
-temporary=${output}.tmp
 
 : > "$temporary"
 printf '%s\n' 'map $http_origin $faro_allowed_origin {' >> "$temporary"

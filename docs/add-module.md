@@ -398,6 +398,8 @@ const modules = import.meta.glob('../views/**/index.vue');
 
 ## 8. 新模块的日志、指标与追踪契约
 
+模板默认运行 `basic`：新增模块可以依赖请求上下文、结构化日志、操作/登录审计和可靠投递，但不能假设 `/internal/metrics`、访问/错误日志 API、告警、归档或 Grafana 存在。只有 `OBSERVABILITY_MODE=full` 才注册这些高级 provider 和路由；需要 full 能力的模块应放入对应 full module，避免 basic 启动时实例化。
+
 所有会改变业务状态、权限、密码、租户边界或导出数据的 service 方法都要补语义审计：
 
 ```typescript
