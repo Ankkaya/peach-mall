@@ -5,6 +5,7 @@ import type { Router } from 'vue-router'
 import { getTenantId } from '@/utils/tenant'
 import { getLastCorrelation, type CorrelationScope } from './correlation.ts'
 import { initializeFaroSafely, resolveFrontendObservabilityPlan } from './faro-config.ts'
+import { OBSERVABILITY_MODE } from './observability-mode.ts'
 import {
   createFrontendErrorSummary,
   shouldSendFingerprint,
@@ -159,6 +160,7 @@ export function initializeFrontendObservability(app: App, router: Router): FaroI
     .map((origin) => origin.trim())
     .filter(Boolean)
   const plan = resolveFrontendObservabilityPlan({
+    mode: OBSERVABILITY_MODE,
     faroEnabled: import.meta.env.VITE_FARO_ENABLED,
     faroUrl,
     currentOrigin: window.location.origin,

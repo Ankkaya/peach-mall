@@ -19,12 +19,13 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePlatformAuthStore } from '@/store'
-import { PLATFORM_NAVIGATION } from '@/utils/platform-navigation'
+import { platformNavigation } from '@/utils/platform-navigation'
+import { OBSERVABILITY_MODE } from '@/observability/observability-mode'
 
 const route = useRoute()
 const router = useRouter()
 const platformAuthStore = usePlatformAuthStore()
-const logGroup = PLATFORM_NAVIGATION.find(item => item.key === 'platform-logs')
+const logGroup = platformNavigation(OBSERVABILITY_MODE).find(item => item.key === 'platform-logs')
 const visibleItems = computed(() => (
   logGroup?.children?.flatMap(item => (
     item.path && item.permission && platformAuthStore.hasPermission(item.permission)

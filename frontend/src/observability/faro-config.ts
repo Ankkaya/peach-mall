@@ -1,6 +1,8 @@
 import { isAllowedFaroUrl } from './privacy.ts'
+import type { ObservabilityMode } from './observability-mode.ts'
 
 interface FrontendObservabilityConfig {
+  mode: ObservabilityMode
   faroEnabled?: string
   faroUrl?: string
   currentOrigin: string
@@ -8,13 +10,20 @@ interface FrontendObservabilityConfig {
 }
 
 export interface FrontendObservabilityPlan {
-  installErrorReporting: true
+  installErrorReporting: boolean
   initializeFaro: boolean
 }
 
 export function resolveFrontendObservabilityPlan(
   config: FrontendObservabilityConfig,
 ): FrontendObservabilityPlan {
+  if (config.mode !== 'full') {
+    return {
+      installErrorReporting: false,
+      initializeFaro: false,
+    }
+  }
+
   const faroUrl = config.faroUrl?.trim() || ''
   return {
     installErrorReporting: true,

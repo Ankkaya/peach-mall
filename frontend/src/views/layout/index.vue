@@ -196,6 +196,10 @@ import { resolveFileUrl } from '@/utils/file-url'
 import { getTenantId, normalizeTenantId, setTenantId } from '@/utils/tenant'
 import { updateCurrentUser } from '@/api/user'
 import { isTenantNavigationPath } from '@/utils/platform-navigation'
+import {
+  OBSERVABILITY_MODE,
+  isObservabilityPathAvailable,
+} from '@/observability/observability-mode'
 
 interface BreadcrumbItem {
   title: string
@@ -349,7 +353,10 @@ const mapMenuToOption = (menu: Menu): MenuOption => {
 }
 
 const isVisibleMenu = (menu: Menu) => (
-  !menu.hidden && menu.type !== 'button' && isTenantNavigationPath(menu.path)
+  !menu.hidden
+  && menu.type !== 'button'
+  && isTenantNavigationPath(menu.path)
+  && isObservabilityPathAvailable(menu.path, OBSERVABILITY_MODE)
 )
 
 // 动态菜单选项

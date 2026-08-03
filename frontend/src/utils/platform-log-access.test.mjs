@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  PLATFORM_HOME_CANDIDATES,
-  PLATFORM_LOG_ROUTES,
   findFirstPlatformHome,
+  platformHomeCandidates,
+  platformLogRoutes,
 } from '../router/platform-log-routes.ts'
 import {
-  PLATFORM_NAVIGATION,
   filterPlatformNavigation,
   isTenantNavigationPath,
+  platformNavigation,
 } from './platform-navigation.ts'
 import { setPlatformToken } from './platform-auth.ts'
 import { __requestObservabilityTesting } from '../api/request.ts'
@@ -154,21 +154,23 @@ test('platform log routes and layout navigation are permission-scoped platform-o
     ['/platform/logs/archives', 'platform:log:archive:view'],
   ]
 
+  const fullRoutes = platformLogRoutes('full')
   assert.deepEqual(
-    PLATFORM_LOG_ROUTES.map(route => [`/platform/${route.path}`, route.meta.permission]),
+    fullRoutes.map(route => [`/platform/${route.path}`, route.meta.permission]),
     expected,
   )
-  assert.ok(PLATFORM_LOG_ROUTES.every(route => route.meta.platform === true))
+  assert.ok(fullRoutes.every(route => route.meta.platform === true))
 
   const onlyErrorPermission = permission => permission === 'platform:log:error:view'
-  assert.equal(findFirstPlatformHome(onlyErrorPermission), '/platform/logs/errors')
-  const visible = filterPlatformNavigation(PLATFORM_NAVIGATION, onlyErrorPermission)
+  assert.equal(findFirstPlatformHome(onlyErrorPermission, 'full'), '/platform/logs/errors')
+  assert.equal(findFirstPlatformHome(onlyErrorPermission, 'basic'), null)
+  const visible = filterPlatformNavigation(platformNavigation('full'), onlyErrorPermission)
   assert.deepEqual(
     visible.flatMap(group => group.children ?? []).map(item => item.path),
     ['/platform/logs/errors'],
   )
 
-  assert.ok(PLATFORM_HOME_CANDIDATES.some(candidate => candidate.path === '/platform/logs/archives'))
+  assert.ok(platformHomeCandidates('full').some(candidate => candidate.path === '/platform/logs/archives'))
   for (const [path] of expected) assert.equal(isTenantNavigationPath(path), false)
   assert.equal(isTenantNavigationPath('/system/logs/errors'), true)
 })

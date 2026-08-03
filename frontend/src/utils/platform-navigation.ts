@@ -1,3 +1,8 @@
+import {
+  OBSERVABILITY_MODE,
+  type ObservabilityMode,
+} from '../observability/observability-mode.ts'
+
 export interface PlatformNavigationItem<TIcon = unknown> {
   title: string
   key?: string
@@ -22,7 +27,7 @@ export type PlatformNavigationIcon =
   | 'alert'
   | 'archive'
 
-export const PLATFORM_NAVIGATION: readonly PlatformNavigationItem<PlatformNavigationIcon>[] = [
+const PLATFORM_NAVIGATION_BASE: readonly PlatformNavigationItem<PlatformNavigationIcon>[] = [
   {
     title: '系统管理',
     key: 'platform-system',
@@ -46,15 +51,37 @@ export const PLATFORM_NAVIGATION: readonly PlatformNavigationItem<PlatformNaviga
     title: '日志与安全',
     key: 'platform-logs',
     icon: 'logs',
-    children: [
-      { title: '操作审计', path: '/platform/logs/operations', permission: 'platform:log:audit:view', icon: 'audit' },
-      { title: '登录安全', path: '/platform/logs/logins', permission: 'platform:log:login:view', icon: 'login' },
-      { title: '异常中心', path: '/platform/logs/errors', permission: 'platform:log:error:view', icon: 'error' },
-      { title: '告警记录', path: '/platform/logs/alerts', permission: 'platform:log:alert:view', icon: 'alert' },
-      { title: '归档管理', path: '/platform/logs/archives', permission: 'platform:log:archive:view', icon: 'archive' },
-    ],
   },
 ]
+
+const BASIC_PLATFORM_LOG_NAVIGATION: readonly PlatformNavigationItem<PlatformNavigationIcon>[] = [
+  { title: '操作审计', path: '/platform/logs/operations', permission: 'platform:log:audit:view', icon: 'audit' },
+  { title: '登录安全', path: '/platform/logs/logins', permission: 'platform:log:login:view', icon: 'login' },
+]
+
+const FULL_PLATFORM_LOG_NAVIGATION: readonly PlatformNavigationItem<PlatformNavigationIcon>[] = [
+  { title: '异常中心', path: '/platform/logs/errors', permission: 'platform:log:error:view', icon: 'error' },
+  { title: '告警记录', path: '/platform/logs/alerts', permission: 'platform:log:alert:view', icon: 'alert' },
+  { title: '归档管理', path: '/platform/logs/archives', permission: 'platform:log:archive:view', icon: 'archive' },
+]
+
+export function platformNavigation(
+  mode: ObservabilityMode,
+): PlatformNavigationItem<PlatformNavigationIcon>[] {
+  return PLATFORM_NAVIGATION_BASE.map(item => (
+    item.key === 'platform-logs'
+      ? {
+          ...item,
+          children: mode === 'full'
+            ? [...BASIC_PLATFORM_LOG_NAVIGATION, ...FULL_PLATFORM_LOG_NAVIGATION]
+            : [...BASIC_PLATFORM_LOG_NAVIGATION],
+        }
+      : { ...item, children: item.children?.map(child => ({ ...child })) }
+  ))
+}
+
+export const PLATFORM_NAVIGATION: readonly PlatformNavigationItem<PlatformNavigationIcon>[] =
+  platformNavigation(OBSERVABILITY_MODE)
 
 export function filterPlatformNavigation<TIcon>(
   menus: readonly PlatformNavigationItem<TIcon>[],

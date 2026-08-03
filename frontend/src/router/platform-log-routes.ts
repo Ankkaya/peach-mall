@@ -1,11 +1,12 @@
 import type { RouteRecordRaw } from 'vue-router'
+import type { ObservabilityMode } from '@/observability/observability-mode'
 
 export interface PlatformHomeCandidate {
   path: string
   permission: string
 }
 
-export const PLATFORM_HOME_CANDIDATES: readonly PlatformHomeCandidate[] = [
+const BASIC_PLATFORM_HOME_CANDIDATES: readonly PlatformHomeCandidate[] = [
   { path: '/platform/tenants', permission: 'platform:tenant:view' },
   { path: '/platform/accounts', permission: 'platform:account:view' },
   { path: '/platform/menus', permission: 'platform:menu:view' },
@@ -13,18 +14,28 @@ export const PLATFORM_HOME_CANDIDATES: readonly PlatformHomeCandidate[] = [
   { path: '/platform/subscriptions', permission: 'platform:subscription:view' },
   { path: '/platform/logs/operations', permission: 'platform:log:audit:view' },
   { path: '/platform/logs/logins', permission: 'platform:log:login:view' },
+]
+
+const FULL_PLATFORM_HOME_CANDIDATES: readonly PlatformHomeCandidate[] = [
   { path: '/platform/logs/errors', permission: 'platform:log:error:view' },
   { path: '/platform/logs/alerts', permission: 'platform:log:alert:view' },
   { path: '/platform/logs/archives', permission: 'platform:log:archive:view' },
 ]
 
-export function findFirstPlatformHome(
-  hasPermission: (permission: string) => boolean,
-): string | null {
-  return PLATFORM_HOME_CANDIDATES.find(candidate => hasPermission(candidate.permission))?.path ?? null
+export function platformHomeCandidates(mode: ObservabilityMode): PlatformHomeCandidate[] {
+  return mode === 'full'
+    ? [...BASIC_PLATFORM_HOME_CANDIDATES, ...FULL_PLATFORM_HOME_CANDIDATES]
+    : [...BASIC_PLATFORM_HOME_CANDIDATES]
 }
 
-export const PLATFORM_LOG_ROUTES = [
+export function findFirstPlatformHome(
+  hasPermission: (permission: string) => boolean,
+  mode: ObservabilityMode,
+): string | null {
+  return platformHomeCandidates(mode).find(candidate => hasPermission(candidate.permission))?.path ?? null
+}
+
+const BASIC_PLATFORM_LOG_ROUTES = [
   {
     path: 'logs/operations',
     name: 'platform-log-operations',
@@ -37,6 +48,9 @@ export const PLATFORM_LOG_ROUTES = [
     component: () => import('@/views/platform/logs/logins.vue'),
     meta: { platform: true, title: '平台登录安全', permission: 'platform:log:login:view' },
   },
+] as const satisfies readonly RouteRecordRaw[]
+
+const FULL_PLATFORM_LOG_ROUTES = [
   {
     path: 'logs/errors',
     name: 'platform-log-errors',
@@ -56,3 +70,9 @@ export const PLATFORM_LOG_ROUTES = [
     meta: { platform: true, title: '平台归档管理', permission: 'platform:log:archive:view' },
   },
 ] as const satisfies readonly RouteRecordRaw[]
+
+export function platformLogRoutes(mode: ObservabilityMode): RouteRecordRaw[] {
+  return mode === 'full'
+    ? [...BASIC_PLATFORM_LOG_ROUTES, ...FULL_PLATFORM_LOG_ROUTES]
+    : [...BASIC_PLATFORM_LOG_ROUTES]
+}

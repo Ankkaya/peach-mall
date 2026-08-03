@@ -105,12 +105,13 @@ import { useThemeStore } from '@/store/modules/theme'
 import { localStg } from '@/utils/storage'
 import { APP_TITLE } from '@/constants/app'
 import {
-  PLATFORM_NAVIGATION,
   findPlatformMenuTrail,
   filterPlatformNavigation,
+  platformNavigation,
   type PlatformNavigationIcon,
   type PlatformNavigationItem,
 } from '@/utils/platform-navigation'
+import { OBSERVABILITY_MODE } from '@/observability/observability-mode'
 
 interface PlatformMenu extends PlatformNavigationItem<Component> {
   icon: Component
@@ -159,7 +160,7 @@ function toPlatformMenu(item: PlatformNavigationItem<PlatformNavigationIcon>): P
   }
 }
 
-const platformMenus: PlatformMenu[] = PLATFORM_NAVIGATION.map(toPlatformMenu)
+const platformMenus: PlatformMenu[] = platformNavigation(OBSERVABILITY_MODE).map(toPlatformMenu)
 const defaultExpandedMenuKeys = ['platform-system', 'tenant-operations', 'platform-logs']
 
 const user = computed(() => platformAuthStore.user)

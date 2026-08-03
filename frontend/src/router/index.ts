@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore, usePlatformAuthStore } from '@/store'
 import { APP_TITLE } from '@/constants/app'
-import { PLATFORM_LOG_ROUTES, findFirstPlatformHome } from './platform-log-routes'
+import { OBSERVABILITY_MODE } from '@/observability/observability-mode'
+import { systemLogParentRoute, systemLogRoutes } from './system-log-routes'
+import { findFirstPlatformHome, platformLogRoutes } from './platform-log-routes'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -67,60 +69,8 @@ const router = createRouter({
           component: () => import('@/views/system/dictionaries/index.vue'),
           meta: { title: '字典管理', permission: 'system:dictionary:view' }
         },
-        {
-          path: 'logs',
-          name: 'system-logs',
-          component: () => import('@/views/system/logs/overview.vue'),
-          meta: { title: '可观测性总览', permission: 'system:observability:overview' }
-        },
-        {
-          path: 'logs/overview',
-          name: 'system-logs-overview',
-          component: () => import('@/views/system/logs/overview.vue'),
-          meta: { title: '可观测性总览', permission: 'system:observability:overview' }
-        },
-        {
-          path: 'logs/operations',
-          name: 'system-logs-operations',
-          component: () => import('@/views/system/logs/operations.vue'),
-          meta: { title: '操作审计', permission: 'system:audit:view' }
-        },
-        {
-          path: 'logs/logins',
-          name: 'system-logs-logins',
-          component: () => import('@/views/system/logs/logins.vue'),
-          meta: { title: '登录安全', permission: 'system:login-log:view' }
-        },
-        {
-          path: 'logs/access',
-          name: 'system-logs-access',
-          component: () => import('@/views/system/logs/access.vue'),
-          meta: { title: 'API 访问日志', permission: 'system:access-log:view' }
-        },
-        {
-          path: 'logs/errors',
-          name: 'system-logs-errors',
-          component: () => import('@/views/system/logs/errors.vue'),
-          meta: { title: '异常中心', permission: 'system:error-log:view' }
-        },
-        {
-          path: 'logs/jobs',
-          name: 'system-logs-jobs',
-          component: () => import('@/views/system/logs/jobs.vue'),
-          meta: { title: '任务日志', permission: 'system:job-log:view' }
-        },
-        {
-          path: 'logs/alerts',
-          name: 'system-logs-alerts',
-          component: () => import('@/views/system/logs/alerts.vue'),
-          meta: { title: '告警记录', permission: 'system:alert:view' }
-        },
-        {
-          path: 'logs/archives',
-          name: 'system-logs-archives',
-          component: () => import('@/views/system/logs/archives.vue'),
-          meta: { title: '归档管理', permission: 'system:log-archive:view' }
-        },
+        systemLogParentRoute(OBSERVABILITY_MODE),
+        ...systemLogRoutes(OBSERVABILITY_MODE),
         {
           path: 'upload-records',
           name: 'upload-records',
@@ -177,7 +127,7 @@ const router = createRouter({
           component: () => import('@/views/platform/subscriptions/index.vue'),
           meta: { platform: true, title: '订阅管理', permission: 'platform:subscription:view' }
         },
-        ...PLATFORM_LOG_ROUTES,
+        ...platformLogRoutes(OBSERVABILITY_MODE),
       ]
     },
     {
@@ -219,7 +169,10 @@ router.beforeEach(async (to, _from, next) => {
 
     const permission = to.meta.permission as string | string[] | undefined
     if (!platformAuthStore.hasPermission(permission)) {
-      const fallback = findFirstPlatformHome(permission => platformAuthStore.hasPermission(permission))
+      const fallback = findFirstPlatformHome(
+        permission => platformAuthStore.hasPermission(permission),
+        OBSERVABILITY_MODE,
+      )
       if (fallback && fallback !== to.path) {
         next({ path: fallback })
         return

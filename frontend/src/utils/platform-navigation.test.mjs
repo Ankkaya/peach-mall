@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { PLATFORM_NAVIGATION, findPlatformMenuTrail } from './platform-navigation.ts'
+import {
+  PLATFORM_NAVIGATION,
+  findPlatformMenuTrail,
+  platformNavigation,
+} from './platform-navigation.ts'
 const platformMenusPageSource = readFileSync(
   new URL('../views/platform/menus/index.vue', import.meta.url),
   'utf8',
@@ -37,6 +41,17 @@ test('places platform menu management under platform system management', () => {
 
   assert.ok(systemGroup.children.some(item => item.path === '/platform/menus'))
   assert.equal(tenantGroup.children.some(item => item.path === '/platform/menus'), false)
+})
+
+test('limits the platform log navigation to audit pages in basic mode', () => {
+  const basicLogGroup = platformNavigation('basic').find(item => item.key === 'platform-logs')
+  const fullLogGroup = platformNavigation('full').find(item => item.key === 'platform-logs')
+
+  assert.deepEqual(
+    basicLogGroup.children.map(item => item.path),
+    ['/platform/logs/operations', '/platform/logs/logins'],
+  )
+  assert.equal(fullLogGroup.children.length, 5)
 })
 
 test('does not expose a tenant selector on the global platform menu page', () => {

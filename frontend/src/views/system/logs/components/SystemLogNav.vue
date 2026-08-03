@@ -19,6 +19,10 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store'
+import {
+  OBSERVABILITY_MODE,
+  isObservabilityPathAvailable,
+} from '@/observability/observability-mode'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +37,8 @@ const items = [
   { label: '告警记录', path: '/system/logs/alerts', permission: 'system:alert:view' },
   { label: '归档管理', path: '/system/logs/archives', permission: 'system:log-archive:view' },
 ] as const
-const visibleItems = computed(() => items.filter(item => authStore.hasPermission(item.permission)))
+const visibleItems = computed(() => items.filter(item => (
+  isObservabilityPathAvailable(item.path, OBSERVABILITY_MODE)
+  && authStore.hasPermission(item.permission)
+)))
 </script>
-
