@@ -17,10 +17,19 @@ import { PlatformAccountsModule } from './domains/platform-accounts/platform-acc
 import { SaasModule } from './domains/saas/saas.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { GlobalExceptionFilter } from './common/observability/global-exception.filter';
+import { CoreExceptionFilter } from './common/observability/core-exception.filter';
 import { PlatformPrismaService } from './infrastructure/prisma/platform-prisma.service';
 import { TenancyConfigService } from './common/tenant/tenancy-config.service';
 import { StructuredLoggerService } from './common/observability/structured-logger.service';
 import { PlatformLogsModule } from './domains/platform-logs/platform-logs.module';
+import { PlatformLogsCoreModule } from './domains/platform-logs/platform-logs-core.module';
+import { PlatformLogsFullModule } from './domains/platform-logs/platform-logs-full.module';
+import { SystemLogsCoreModule } from './domains/system-logs/system-logs-core.module';
+import { SystemLogsFullModule } from './domains/system-logs/system-logs-full.module';
+import {
+  getObservabilityMode,
+  type ObservabilityMode,
+} from './common/observability/observability-mode';
 
 function isTruthyEnv(value: string | undefined, defaultValue = false): boolean {
   if (value === undefined || value === '') {
@@ -55,7 +64,7 @@ function assertSafeSecret(name: string, minLength = 32): void {
   }
 }
 
-function validateRuntimeEnv(): void {
+function validateRuntimeEnv(observabilityMode: ObservabilityMode): void {
   const nodeEnv = process.env.NODE_ENV || 'development';
   if (!['production', 'staging'].includes(nodeEnv)) {
     return;
@@ -69,11 +78,20 @@ function validateRuntimeEnv(): void {
   assertRequiredEnv('CORS_ORIGINS');
   assertSafeSecret('JWT_SECRET');
   assertSafeSecret('JWT_REFRESH_SECRET');
-  assertSafeSecret('LOG_EXPORT_DOWNLOAD_SECRET');
+  if (observabilityMode === 'full') {
+    assertSafeSecret('LOG_EXPORT_DOWNLOAD_SECRET');
+  }
+}
+
+export function swaggerObservabilityModules(mode: ObservabilityMode) {
+  return mode === 'full'
+    ? [PlatformLogsModule, PlatformLogsFullModule, SystemLogsModule, SystemLogsFullModule]
+    : [PlatformLogsCoreModule, SystemLogsCoreModule];
 }
 
 async function bootstrap() {
-  validateRuntimeEnv();
+  const observabilityMode = getObservabilityMode();
+  validateRuntimeEnv(observabilityMode);
 
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
@@ -84,6 +102,7 @@ async function bootstrap() {
 
   const logger = new Logger('Bootstrap');
   logger.log('========================================');
+  logger.log(`🔭 可观测性模式: ${observabilityMode}`);
   logger.log('🚀 应用程序启动中...');
   logger.log('========================================');
 
@@ -122,7 +141,11 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
 
   // 全局异常过滤器
-  app.useGlobalFilters(app.get(GlobalExceptionFilter));
+  app.useGlobalFilters(
+    observabilityMode === 'full'
+      ? app.get(GlobalExceptionFilter)
+      : app.get(CoreExceptionFilter),
+  );
 
   const enableSwagger = isTruthyEnv(process.env.ENABLE_SWAGGER, process.env.NODE_ENV !== 'production');
   if (enableSwagger) {
@@ -138,16 +161,16 @@ async function bootstrap() {
         AuthModule,
         PlatformAuthModule,
         PlatformAccountsModule,
-        PlatformLogsModule,
         SaasModule,
         DictionariesModule,
         UsersModule,
         RolesModule,
         MenusModule,
         SystemSettingsModule,
-        SystemLogsModule,
         UploadRecordsModule,
+        ...swaggerObservabilityModules(observabilityMode),
       ],
+      deepScanRoutes: true,
     });
 
     SwaggerModule.setup('api/docs', app, document, {

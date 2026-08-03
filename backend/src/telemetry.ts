@@ -15,6 +15,7 @@ import {
   isTelemetryEnabled,
   TELEMETRY_DEFAULTS,
 } from './common/observability/telemetry.config';
+import { isFullObservabilityMode } from './common/observability/observability-mode';
 
 type Environment = Record<string, string | undefined>;
 
@@ -94,7 +95,7 @@ export function initializeTelemetry(
   env: Environment = process.env,
   factory: TelemetrySdkFactory = createOpenTelemetrySdk,
 ): TelemetryRuntime {
-  if (!isTelemetryEnabled(env.OTEL_ENABLED)) {
+  if (!isFullObservabilityMode(env) || !isTelemetryEnabled(env.OTEL_ENABLED)) {
     return {
       enabled: false,
       shutdown: async () => undefined,

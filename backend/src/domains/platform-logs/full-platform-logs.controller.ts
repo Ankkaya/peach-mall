@@ -1,61 +1,31 @@
-import { Body, Controller, Get, Optional, Param, Post, Query, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { LogAction } from '@prisma/client';
+import { Audit } from '@/common/observability/audit/audit.decorator';
+import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
 import { RequirePlatformPermissions } from '@/domains/platform-auth/decorators/platform-permissions.decorator';
 import { PlatformJwtAuthGuard } from '@/domains/platform-auth/guards/platform-jwt-auth.guard';
 import { PlatformPermissionsGuard } from '@/domains/platform-auth/guards/platform-permissions.guard';
 import { QueryAlertDto } from '@/domains/system-logs/dto/query-alert.dto';
 import { QueryErrorLogDto } from '@/domains/system-logs/dto/query-error-log.dto';
-import { QueryLoginLogDto } from '@/domains/system-logs/dto/query-login-log.dto';
-import { QueryOperationLogDto } from '@/domains/system-logs/dto/query-operation-log.dto';
-import { PlatformLogsService } from './platform-logs.service';
-import { Audit } from '@/common/observability/audit/audit.decorator';
-import { LogAction } from '@prisma/client';
 import { RequestLogExportDto } from '@/domains/system-logs/dto/request-log-export.dto';
 import { RequestLogRestoreDto } from '@/domains/system-logs/dto/request-log-restore.dto';
+import { LogArchiveDownloadService } from '@/domains/system-logs/log-archive-download.service';
 import { LogArchiveService } from '@/domains/system-logs/log-archive.service';
 import { LogExportService } from '@/domains/system-logs/log-export.service';
-import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
-import { LogArchiveDownloadService } from '@/domains/system-logs/log-archive-download.service';
+import { PlatformLogsService } from './platform-logs.service';
 
 @ApiTags('平台接口/日志管理')
 @Controller('platform/logs')
 @UseGuards(PlatformJwtAuthGuard, PlatformPermissionsGuard)
 @ApiBearerAuth()
-export class PlatformLogsController {
+export class FullPlatformLogsController {
   constructor(
     private readonly service: PlatformLogsService,
-    @Optional() private readonly archiveService?: LogArchiveService,
-    @Optional() private readonly exportService?: LogExportService,
-    @Optional() private readonly archiveDownloads?: LogArchiveDownloadService,
+    private readonly archiveService: LogArchiveService,
+    private readonly exportService: LogExportService,
+    private readonly archiveDownloads: LogArchiveDownloadService,
   ) {}
-
-  @Get('operations')
-  @RequirePlatformPermissions('platform:log:audit:view')
-  @ApiOperation({ summary: '平台操作审计日志列表' })
-  findOperationLogs(@Query() query: QueryOperationLogDto) {
-    return this.service.findOperationLogs(query);
-  }
-
-  @Get('operations/:id')
-  @RequirePlatformPermissions('platform:log:audit:view')
-  @ApiOperation({ summary: '平台操作审计日志详情' })
-  findOperationLog(@Param('id') id: string) {
-    return this.service.findOperationLog(Number(id));
-  }
-
-  @Get('logins')
-  @RequirePlatformPermissions('platform:log:login:view')
-  @ApiOperation({ summary: '平台登录安全日志列表' })
-  findLoginLogs(@Query() query: QueryLoginLogDto) {
-    return this.service.findLoginLogs(query);
-  }
-
-  @Get('logins/:id')
-  @RequirePlatformPermissions('platform:log:login:view')
-  @ApiOperation({ summary: '平台登录安全日志详情' })
-  findLoginLog(@Param('id') id: string) {
-    return this.service.findLoginLog(Number(id));
-  }
 
   @Get('errors')
   @RequirePlatformPermissions('platform:log:error:view')
@@ -100,7 +70,7 @@ export class PlatformLogsController {
   @Get('archives/:archiveId/download')
   @RequirePlatformPermissions('platform:log:archive:view')
   archiveDownload(@Param('archiveId') archiveId: string) {
-    return this.requireArchiveDownloads().getDownload(archiveId, 'PLATFORM');
+    return this.archiveDownloads.getDownload(archiveId, 'PLATFORM');
   }
 
   @Post('archives/:archiveId/restore/stage')
@@ -110,7 +80,7 @@ export class PlatformLogsController {
   })
   @RequirePlatformPermissions('platform:log:archive:manage')
   stageArchiveRestore(@Param('archiveId') archiveId: string, @Request() request: any) {
-    return this.requireArchiveService().stageRestore({
+    return this.archiveService.stageRestore({
       archiveId,
       actorDomain: 'PLATFORM',
       adminUserId: platformUserId(request),
@@ -128,7 +98,7 @@ export class PlatformLogsController {
     @Request() request: any,
     @Body() dto: RequestLogRestoreDto,
   ) {
-    return this.requireArchiveService().mergeRestore({
+    return this.archiveService.mergeRestore({
       archiveId,
       actorDomain: 'PLATFORM',
       adminUserId: platformUserId(request),
@@ -143,7 +113,7 @@ export class PlatformLogsController {
   })
   @RequirePlatformPermissions('platform:log:export')
   requestExport(@Request() request: any, @Body() dto: RequestLogExportDto) {
-    return this.requireExportService().requestExport({
+    return this.exportService.requestExport({
       actorDomain: 'PLATFORM',
       logType: dto.logType,
       startTime: new Date(dto.startTime),
@@ -155,32 +125,17 @@ export class PlatformLogsController {
   @Get('exports/:jobId')
   @RequirePlatformPermissions('platform:log:export')
   exportStatus(@Param('jobId') jobId: string) {
-    return this.requireExportService().getStatus(jobId, 'PLATFORM');
+    return this.exportService.getStatus(jobId, 'PLATFORM');
   }
 
   @Get('exports/:jobId/download')
   @RequirePlatformPermissions('platform:log:export')
   exportDownload(@Param('jobId') jobId: string) {
-    return this.requireExportService().getDownload(jobId, 'PLATFORM');
-  }
-
-  private requireArchiveService(): LogArchiveService {
-    if (!this.archiveService) throw new Error('日志归档服务不可用');
-    return this.archiveService;
-  }
-
-  private requireExportService(): LogExportService {
-    if (!this.exportService) throw new Error('日志导出服务不可用');
-    return this.exportService;
-  }
-
-  private requireArchiveDownloads(): LogArchiveDownloadService {
-    if (!this.archiveDownloads) throw new Error('日志归档下载服务不可用');
-    return this.archiveDownloads;
+    return this.exportService.getDownload(jobId, 'PLATFORM');
   }
 }
 
-function platformUserId(request: any): number {
+export function platformUserId(request: any): number {
   const value = Number(request.user?.userId ?? request.user?.sub);
   if (!Number.isInteger(value) || value <= 0) throw new Error('平台管理员标识无效');
   return value;

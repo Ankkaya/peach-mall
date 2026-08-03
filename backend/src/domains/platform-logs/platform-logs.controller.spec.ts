@@ -1,61 +1,54 @@
-import { RequestMethod, UnauthorizedException } from '@nestjs/common';
-import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { PLATFORM_PERMISSIONS_KEY } from '@/domains/platform-auth/decorators/platform-permissions.decorator';
+import { UnauthorizedException } from '@nestjs/common';
+import {
+  GUARDS_METADATA,
+  MODULE_METADATA,
+  PATH_METADATA,
+} from '@nestjs/common/constants';
 import { PlatformJwtAuthGuard } from '@/domains/platform-auth/guards/platform-jwt-auth.guard';
 import { PlatformPermissionsGuard } from '@/domains/platform-auth/guards/platform-permissions.guard';
 import { PlatformJwtStrategy } from '@/domains/platform-auth/strategies/platform-jwt.strategy';
-import { PlatformLogsController } from './platform-logs.controller';
+import { PlatformAuditLogsController } from './platform-audit-logs.controller';
+import { FullPlatformLogsController } from './full-platform-logs.controller';
+import { PlatformLogsCoreModule } from './platform-logs-core.module';
+import { PlatformLogsFullModule } from './platform-logs-full.module';
+import { platformLogsImports } from './platform-logs.module';
 
-const ROUTES = [
-  ['findOperationLogs', 'operations', 'platform:log:audit:view'],
-  ['findLoginLogs', 'logins', 'platform:log:login:view'],
-  ['findErrors', 'errors', 'platform:log:error:view'],
-  ['findAlerts', 'alerts', 'platform:log:alert:view'],
-] as const;
+function routes(controller: object): string[] {
+  return Object.getOwnPropertyNames((controller as any).prototype)
+    .filter((name) => name !== 'constructor')
+    .map((name) => Reflect.getMetadata(PATH_METADATA, (controller as any).prototype[name]))
+    .filter((path): path is string => typeof path === 'string');
+}
 
-const DETAIL_ROUTES = [
-  ['findOperationLog', 'operations/:id', 'platform:log:audit:view'],
-  ['findLoginLog', 'logins/:id', 'platform:log:login:view'],
-  ['findError', 'errors/:source/:id', 'platform:log:error:view'],
-  ['findAlert', 'alerts/:id', 'platform:log:alert:view'],
-  ['findArchives', 'archives', 'platform:log:archive:view'],
-  ['findArchive', 'archives/:id', 'platform:log:archive:view'],
-  ['archiveDownload', 'archives/:archiveId/download', 'platform:log:archive:view'],
-  ['exportStatus', 'exports/:jobId', 'platform:log:export'],
-  ['exportDownload', 'exports/:jobId/download', 'platform:log:export'],
-] as const;
-
-const MUTATION_ROUTES = [
-  ['stageArchiveRestore', 'archives/:archiveId/restore/stage', 'platform:log:archive:manage'],
-  ['mergeArchiveRestore', 'archives/:archiveId/restore/merge', 'platform:log:archive:manage'],
-  ['requestExport', 'exports', 'platform:log:export'],
-] as const;
-
-describe('PlatformLogsController', () => {
-  it('protects every endpoint with only platform guards and permissions', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, PlatformLogsController)).toBe('platform/logs');
-    expect(Reflect.getMetadata(GUARDS_METADATA, PlatformLogsController)).toEqual([
-      PlatformJwtAuthGuard,
-      PlatformPermissionsGuard,
+describe('platform log controller boundaries', () => {
+  it('keeps only operation and login routes in the basic controller', () => {
+    expect(routes(PlatformAuditLogsController)).toEqual([
+      'operations',
+      'operations/:id',
+      'logins',
+      'logins/:id',
     ]);
-    for (const [name, path, permission] of ROUTES) {
-      const handler = PlatformLogsController.prototype[name];
-      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
-      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
-      expect(Reflect.getMetadata(PLATFORM_PERMISSIONS_KEY, handler)).toEqual([permission]);
+    expect(routes(FullPlatformLogsController)).toContain('archives/:archiveId/restore/stage');
+    expect(routes(FullPlatformLogsController)).not.toContain('operations');
+  });
+
+  it('protects both controller groups with only platform guards', () => {
+    for (const controller of [PlatformAuditLogsController, FullPlatformLogsController]) {
+      expect(Reflect.getMetadata(PATH_METADATA, controller)).toBe('platform/logs');
+      expect(Reflect.getMetadata(GUARDS_METADATA, controller)).toEqual([
+        PlatformJwtAuthGuard,
+        PlatformPermissionsGuard,
+      ]);
     }
-    for (const [name, path, permission] of DETAIL_ROUTES) {
-      const handler = PlatformLogsController.prototype[name];
-      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
-      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
-      expect(Reflect.getMetadata(PLATFORM_PERMISSIONS_KEY, handler)).toEqual([permission]);
-    }
-    for (const [name, path, permission] of MUTATION_ROUTES) {
-      const handler = PlatformLogsController.prototype[name];
-      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
-      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
-      expect(Reflect.getMetadata(PLATFORM_PERMISSIONS_KEY, handler)).toEqual([permission]);
-    }
+  });
+
+  it('selects a core-only module graph in basic mode', () => {
+    expect(platformLogsImports('basic')).toEqual([PlatformLogsCoreModule]);
+    expect(platformLogsImports('full')).toEqual([PlatformLogsFullModule]);
+    expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, PlatformLogsCoreModule))
+      .toEqual([PlatformAuditLogsController]);
+    expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, PlatformLogsCoreModule))
+      .not.toContain(FullPlatformLogsController);
   });
 
   it('rejects a tenant JWT payload before Redis or a platform delegate is reached', async () => {

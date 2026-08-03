@@ -1,15 +1,19 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '@/infrastructure/prisma/prisma.module';
-import { PlatformLoginLogService } from './platform-login-log.service';
-import { PlatformPermissionsGuard } from '@/domains/platform-auth/guards/platform-permissions.guard';
-import { PlatformLogsController } from './platform-logs.controller';
-import { PlatformLogsService } from './platform-logs.service';
-import { SystemLogsModule } from '@/domains/system-logs/system-logs.module';
+import {
+  getObservabilityMode,
+  type ObservabilityMode,
+} from '@/common/observability/observability-mode';
+import { PlatformLogsCoreModule } from './platform-logs-core.module';
+import { PlatformLogsFullModule } from './platform-logs-full.module';
+
+export function platformLogsImports(mode: ObservabilityMode) {
+  return mode === 'full' ? [PlatformLogsFullModule] : [PlatformLogsCoreModule];
+}
+
+const selectedModules = platformLogsImports(getObservabilityMode());
 
 @Module({
-  imports: [PrismaModule, SystemLogsModule],
-  controllers: [PlatformLogsController],
-  providers: [PlatformLoginLogService, PlatformLogsService, PlatformPermissionsGuard],
-  exports: [PlatformLoginLogService, PlatformLogsService],
+  imports: selectedModules,
+  exports: selectedModules,
 })
 export class PlatformLogsModule {}

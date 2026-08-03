@@ -21,10 +21,20 @@ import { AppController } from './app.controller';
 import { ObservabilityCoreModule } from './common/observability/observability-core.module';
 import { RequestContextMiddleware } from './common/observability/request-context.middleware';
 import { PlatformLogsModule } from './domains/platform-logs/platform-logs.module';
+import {
+  getObservabilityMode,
+  type ObservabilityMode,
+} from './common/observability/observability-mode';
+import { ObservabilityHttpModule } from './common/observability/observability-http.module';
+
+export function optionalObservabilityImports(mode: ObservabilityMode) {
+  return mode === 'full' ? [ObservabilityHttpModule] : [];
+}
 
 @Module({
   imports: [
     ObservabilityCoreModule,
+    ...optionalObservabilityImports(getObservabilityMode()),
     ScheduleModule.forRoot(),
     TenantModule,
     PrismaModule,

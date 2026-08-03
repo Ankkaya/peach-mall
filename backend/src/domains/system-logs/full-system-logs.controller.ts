@@ -9,73 +9,40 @@ import {
   Query,
   Request,
   UseGuards,
-  Optional,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { LogAction } from '@prisma/client';
 import { JwtAuthGuard } from '@/auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '@/auth/guards/permissions.guard';
 import { RequirePermissions } from '@/auth/decorators/permissions.decorator';
 import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
 import { Audit } from '@/common/observability/audit/audit.decorator';
-import { LogAction } from '@prisma/client';
+import { TenantContextService } from '@/common/tenant/tenant-context.service';
 import { AcknowledgeAlertDto } from './dto/acknowledge-alert.dto';
 import { QueryAccessLogDto } from './dto/query-access-log.dto';
 import { QueryAlertDto } from './dto/query-alert.dto';
 import { QueryErrorLogDto } from './dto/query-error-log.dto';
 import { QueryJobLogDto } from './dto/query-job-log.dto';
-import { QueryLoginLogDto } from './dto/query-login-log.dto';
-import { QueryOperationLogDto } from './dto/query-operation-log.dto';
-import { UpdateErrorStatusDto } from './dto/update-error-status.dto';
 import { RequestLogExportDto } from './dto/request-log-export.dto';
 import { RequestLogRestoreDto } from './dto/request-log-restore.dto';
+import { UpdateErrorStatusDto } from './dto/update-error-status.dto';
+import { LogArchiveDownloadService } from './log-archive-download.service';
 import { LogArchiveService } from './log-archive.service';
 import { LogExportService } from './log-export.service';
-import { LogArchiveDownloadService } from './log-archive-download.service';
-import { TenantContextService } from '@/common/tenant/tenant-context.service';
 import { type ErrorSource, SystemLogsService } from './system-logs.service';
 
 @ApiTags('后台接口/系统日志')
 @Controller('system-logs')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
-export class SystemLogsController {
+export class FullSystemLogsController {
   constructor(
     private readonly systemLogsService: SystemLogsService,
-    @Optional() private readonly archiveService?: LogArchiveService,
-    @Optional() private readonly exportService?: LogExportService,
-    @Optional() private readonly tenantContext?: TenantContextService,
-    @Optional() private readonly archiveDownloads?: LogArchiveDownloadService,
+    private readonly archiveService: LogArchiveService,
+    private readonly exportService: LogExportService,
+    private readonly tenantContext: TenantContextService,
+    private readonly archiveDownloads: LogArchiveDownloadService,
   ) {}
-
-  @Get('operations')
-  @RequirePermissions('system:audit:view')
-  @ApiOperation({ summary: '操作审计日志列表' })
-  @ApiOkResponse()
-  findOperationLogs(@Query() query: QueryOperationLogDto) {
-    return this.systemLogsService.findOperationLogs(query);
-  }
-
-  @Get('operations/:id')
-  @RequirePermissions('system:audit:view')
-  @ApiOperation({ summary: '操作审计日志详情' })
-  findOperationLog(@Param('id') id: string) {
-    return this.systemLogsService.findOperationLog(Number(id));
-  }
-
-  @Get('logins')
-  @RequirePermissions('system:login-log:view')
-  @ApiOperation({ summary: '登录安全日志列表' })
-  @ApiOkResponse()
-  findLoginLogs(@Query() query: QueryLoginLogDto) {
-    return this.systemLogsService.findLoginLogs(query);
-  }
-
-  @Get('logins/:id')
-  @RequirePermissions('system:login-log:view')
-  @ApiOperation({ summary: '登录安全日志详情' })
-  findLoginLog(@Param('id') id: string) {
-    return this.systemLogsService.findLoginLog(Number(id));
-  }
 
   @Get('access')
   @RequirePermissions('system:access-log:view')
@@ -114,13 +81,8 @@ export class SystemLogsController {
 
   @Patch('errors/:source/:id/status')
   @Audit({
-    module: 'system-logs',
-    action: LogAction.UPDATE,
-    semanticAction: 'PROCESS_ERROR',
-    targetType: 'ErrorLog',
-    targetId: 'params.id',
-    captureDiff: false,
-    critical: false,
+    module: 'system-logs', action: LogAction.UPDATE, semanticAction: 'PROCESS_ERROR',
+    targetType: 'ErrorLog', targetId: 'params.id', captureDiff: false, critical: false,
   })
   @RequirePermissions('system:error-log:process')
   @ApiOperation({ summary: '更新异常处理状态' })
@@ -131,10 +93,7 @@ export class SystemLogsController {
     @Body() dto: UpdateErrorStatusDto,
   ) {
     return this.systemLogsService.updateErrorStatus(
-      parseErrorSource(source),
-      Number(id),
-      dto,
-      Number(request.user?.userId ?? request.user?.sub),
+      parseErrorSource(source), Number(id), dto, authenticatedUserId(request),
     );
   }
 
@@ -168,13 +127,8 @@ export class SystemLogsController {
 
   @Patch('alerts/:id/acknowledge')
   @Audit({
-    module: 'system-logs',
-    action: LogAction.UPDATE,
-    semanticAction: 'ACKNOWLEDGE_ALERT',
-    targetType: 'AlertEvent',
-    targetId: 'params.id',
-    captureDiff: false,
-    critical: false,
+    module: 'system-logs', action: LogAction.UPDATE, semanticAction: 'ACKNOWLEDGE_ALERT',
+    targetType: 'AlertEvent', targetId: 'params.id', captureDiff: false, critical: false,
   })
   @RequirePermissions('system:alert:ack')
   @ApiOperation({ summary: '确认告警' })
@@ -183,11 +137,7 @@ export class SystemLogsController {
     @Request() request: any,
     @Body() dto: AcknowledgeAlertDto,
   ) {
-    return this.systemLogsService.acknowledgeAlert(
-      Number(id),
-      dto,
-      Number(request.user?.userId ?? request.user?.sub),
-    );
+    return this.systemLogsService.acknowledgeAlert(Number(id), dto, authenticatedUserId(request));
   }
 
   @Get('archives')
@@ -208,7 +158,7 @@ export class SystemLogsController {
   @RequirePermissions('system:log-archive:view')
   @ApiOperation({ summary: '获取短时日志归档下载地址' })
   archiveDownload(@Param('archiveId') archiveId: string) {
-    return this.requireArchiveDownloads().getDownload(archiveId, 'TENANT', this.requireTenantId());
+    return this.archiveDownloads.getDownload(archiveId, 'TENANT', this.tenantContext.requireTenantId());
   }
 
   @Post('archives/:archiveId/restore/stage')
@@ -219,10 +169,10 @@ export class SystemLogsController {
   @RequirePermissions('system:log-archive:manage')
   @ApiOperation({ summary: '校验归档并写入恢复 staging' })
   stageArchiveRestore(@Param('archiveId') archiveId: string, @Request() request: any) {
-    return this.requireArchiveService().stageRestore({
+    return this.archiveService.stageRestore({
       archiveId,
       actorDomain: 'TENANT',
-      tenantId: this.requireTenantId(),
+      tenantId: this.tenantContext.requireTenantId(),
       adminUserId: authenticatedUserId(request),
     });
   }
@@ -239,10 +189,10 @@ export class SystemLogsController {
     @Request() request: any,
     @Body() dto: RequestLogRestoreDto,
   ) {
-    return this.requireArchiveService().mergeRestore({
+    return this.archiveService.mergeRestore({
       archiveId,
       actorDomain: 'TENANT',
-      tenantId: this.requireTenantId(),
+      tenantId: this.tenantContext.requireTenantId(),
       adminUserId: authenticatedUserId(request),
       reason: dto.reason,
     });
@@ -256,9 +206,9 @@ export class SystemLogsController {
   @RequirePermissions('system:log-export')
   @ApiOperation({ summary: '申请异步日志导出' })
   requestExport(@Request() request: any, @Body() dto: RequestLogExportDto) {
-    return this.requireExportService().requestExport({
+    return this.exportService.requestExport({
       actorDomain: 'TENANT',
-      tenantId: this.requireTenantId(),
+      tenantId: this.tenantContext.requireTenantId(),
       logType: dto.logType,
       startTime: new Date(dto.startTime),
       endTime: new Date(dto.endTime),
@@ -270,43 +220,23 @@ export class SystemLogsController {
   @RequirePermissions('system:log-export')
   @ApiOperation({ summary: '查询日志导出任务' })
   exportStatus(@Param('jobId') jobId: string) {
-    return this.requireExportService().getStatus(jobId, 'TENANT', this.requireTenantId());
+    return this.exportService.getStatus(jobId, 'TENANT', this.tenantContext.requireTenantId());
   }
 
   @Get('exports/:jobId/download')
   @RequirePermissions('system:log-export')
   @ApiOperation({ summary: '获取短时日志导出下载地址' })
   exportDownload(@Param('jobId') jobId: string) {
-    return this.requireExportService().getDownload(jobId, 'TENANT', this.requireTenantId());
-  }
-
-  private requireTenantId(): number {
-    if (!this.tenantContext) throw new Error('租户上下文服务不可用');
-    return this.tenantContext.requireTenantId();
-  }
-
-  private requireArchiveService(): LogArchiveService {
-    if (!this.archiveService) throw new Error('日志归档服务不可用');
-    return this.archiveService;
-  }
-
-  private requireExportService(): LogExportService {
-    if (!this.exportService) throw new Error('日志导出服务不可用');
-    return this.exportService;
-  }
-
-  private requireArchiveDownloads(): LogArchiveDownloadService {
-    if (!this.archiveDownloads) throw new Error('日志归档下载服务不可用');
-    return this.archiveDownloads;
+    return this.exportService.getDownload(jobId, 'TENANT', this.tenantContext.requireTenantId());
   }
 }
 
-function parseErrorSource(value: string): ErrorSource {
+export function parseErrorSource(value: string): ErrorSource {
   if (value === 'backend' || value === 'frontend') return value;
   throw new BadRequestException('异常日志来源无效');
 }
 
-function authenticatedUserId(request: any): number {
+export function authenticatedUserId(request: any): number {
   const userId = Number(request.user?.userId ?? request.user?.sub);
   if (!Number.isInteger(userId) || userId <= 0) throw new BadRequestException('管理员标识无效');
   return userId;

@@ -4,13 +4,11 @@ import { RequestContextMiddleware } from './request-context.middleware';
 import { RequestContextService } from './request-context.service';
 import { SensitiveDataSanitizer } from './sensitive-data-sanitizer';
 import { StructuredLoggerService } from './structured-logger.service';
-import { MetricsController } from './metrics.controller';
 import {
   MetricsService,
   PROMETHEUS_REGISTRY,
 } from './metrics.service';
 import { Registry } from 'prom-client';
-import { HttpMetricsInterceptor } from './http-metrics.interceptor';
 import { RedisModule } from '@/infrastructure/redis/redis.module';
 import { PrismaModule } from '@/infrastructure/prisma/prisma.module';
 import { OperationLogInterceptor } from '../interceptors/operation-log.interceptor';
@@ -20,11 +18,11 @@ import { AuditDeliveryService } from './audit/audit-delivery.service';
 import { AuditWorker } from './audit/audit.worker';
 import { AuditOutboxService } from './audit/audit-outbox.service';
 import { AuditOutboxDispatcher } from './audit/audit-outbox.dispatcher';
+import { CoreExceptionFilter } from './core-exception.filter';
 
 @Global()
 @Module({
   imports: [RedisModule, PrismaModule],
-  controllers: [MetricsController],
   providers: [
     RequestContextService,
     RequestContextMiddleware,
@@ -35,10 +33,7 @@ import { AuditOutboxDispatcher } from './audit/audit-outbox.dispatcher';
       useFactory: () => new Registry(),
     },
     MetricsService,
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: HttpMetricsInterceptor,
-    },
+    CoreExceptionFilter,
     JsonDiffService,
     AuditEventFactory,
     AuditWorker,
@@ -61,6 +56,7 @@ import { AuditOutboxDispatcher } from './audit/audit-outbox.dispatcher';
     AuditEventFactory,
     AuditDeliveryService,
     AuditOutboxService,
+    CoreExceptionFilter,
   ],
 })
 export class ObservabilityCoreModule {}

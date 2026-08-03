@@ -63,6 +63,19 @@ describe('telemetry configuration', () => {
     expect(factory).not.toHaveBeenCalled();
   });
 
+  it('does not construct an SDK in basic mode even when OTEL is explicitly enabled', async () => {
+    const factory = jest.fn();
+
+    const runtime = initializeTelemetry({
+      OBSERVABILITY_MODE: 'basic',
+      OTEL_ENABLED: 'true',
+    }, factory);
+
+    expect(runtime.enabled).toBe(false);
+    expect(factory).not.toHaveBeenCalled();
+    await expect(runtime.shutdown()).resolves.toBeUndefined();
+  });
+
   it('starts once and shuts the enabled SDK down idempotently', async () => {
     const sdk = {
       start: jest.fn(),
@@ -71,6 +84,7 @@ describe('telemetry configuration', () => {
     const factory = jest.fn().mockReturnValue(sdk);
 
     const runtime = initializeTelemetry({
+      OBSERVABILITY_MODE: 'full',
       OTEL_ENABLED: 'true',
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://alloy:4318',
     }, factory);

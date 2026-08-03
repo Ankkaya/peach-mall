@@ -12,6 +12,25 @@ import { RequestContextService } from './request-context.service';
 import { StructuredLoggerService } from './structured-logger.service';
 import { normalizeHttpRoute } from './access-log.interceptor';
 
+export interface ExceptionEvent {
+  event: 'api_error';
+  actorDomain: ActorDomain;
+  tenantId?: number;
+  userId?: number;
+  username?: string;
+  requestId: string;
+  traceId?: string;
+  fingerprint: string;
+  exceptionClass: string;
+  statusCode: number;
+  message: string;
+  stack?: string;
+  route: string;
+  path: string;
+  method?: string;
+  occurredAt: Date;
+}
+
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   constructor(
@@ -25,55 +44,27 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest();
     const response = http.getResponse();
-    const status = normalizeStatus(exception instanceof HttpException ? exception.getStatus() : 500);
-    const context = this.requestContext.get();
-    const requestId = String(request?.requestId || context?.requestId || 'unknown').slice(0, 128);
-    const traceId = context?.traceId;
-    const exceptionClass = exceptionClassName(exception);
-    const stack = exceptionStack(exception);
-    const fingerprint = fingerprintException(exceptionClass, stack);
-    const tenantId = positiveId(request?.tenantId ?? context?.tenantId);
-    const actorDomain = actorDomainFor(requestPath(request), tenantId, context?.actorDomain);
-    const internalMessage = exceptionMessage(exception);
+    const event = buildExceptionEvent(exception, request, this.requestContext.get());
 
     await this.recordSafely({
-      actorDomain,
-      tenantId: actorDomain === 'TENANT' ? tenantId : undefined,
-      userId: positiveId(request?.user?.userId ?? request?.user?.sub ?? context?.userId),
-      username: request?.user?.username ?? context?.username,
-      requestId,
-      traceId,
-      fingerprint,
-      exceptionClass,
-      message: internalMessage,
-      exceptionStack: stack,
-      route: normalizeHttpRoute(request),
-      method: String(request?.method || '').toUpperCase().slice(0, 16) || undefined,
-      statusCode: status,
-      occurredAt: new Date(),
+      actorDomain: event.actorDomain,
+      tenantId: event.actorDomain === 'TENANT' ? event.tenantId : undefined,
+      userId: event.userId,
+      username: event.username,
+      requestId: event.requestId,
+      traceId: event.traceId,
+      fingerprint: event.fingerprint,
+      exceptionClass: event.exceptionClass,
+      message: event.message,
+      exceptionStack: event.stack,
+      route: event.route,
+      method: event.method,
+      statusCode: event.statusCode,
+      occurredAt: event.occurredAt,
     });
-    this.recordMetricsSafely(exceptionClass);
-    this.logSafely({
-      event: 'api_error',
-      requestId,
-      traceId,
-      actorDomain,
-      tenantId,
-      fingerprint,
-      exceptionClass,
-      statusCode: status,
-      message: internalMessage,
-      stack,
-    });
-
-    response.status(status).json({
-      code: status,
-      message: status >= 500 ? '服务器内部错误' : clientMessage(exception),
-      data: null,
-      path: requestPath(request),
-      timestamp: new Date().toISOString(),
-      requestId,
-    });
+    this.recordMetricsSafely(event.exceptionClass);
+    this.logSafely(event);
+    writeExceptionResponse(response, event, exception);
   }
 
   private async recordSafely(input: Parameters<ApiErrorLogService['record']>[0]): Promise<void> {
@@ -105,6 +96,63 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   }
 }
 
+export function buildExceptionEvent(
+  exception: unknown,
+  request: any,
+  context?: {
+    requestId?: string;
+    traceId?: string;
+    actorDomain?: ActorDomain;
+    tenantId?: number;
+    userId?: number;
+    username?: string;
+  },
+): ExceptionEvent {
+  const statusCode = normalizeStatus(exception instanceof HttpException ? exception.getStatus() : 500);
+  const requestId = String(request?.requestId || context?.requestId || 'unknown').slice(0, 128);
+  const stack = exceptionStack(exception);
+  const exceptionClass = exceptionClassName(exception);
+  const path = requestPath(request);
+  const tenantId = positiveId(request?.tenantId ?? context?.tenantId);
+  const actorDomain = actorDomainFor(path, tenantId, context?.actorDomain);
+
+  return {
+    event: 'api_error',
+    actorDomain,
+    tenantId,
+    userId: positiveId(request?.user?.userId ?? request?.user?.sub ?? context?.userId),
+    username: request?.user?.username ?? context?.username,
+    requestId,
+    traceId: context?.traceId,
+    fingerprint: fingerprintException(exceptionClass, stack),
+    exceptionClass,
+    statusCode,
+    message: exceptionMessage(exception),
+    stack,
+    route: normalizeHttpRoute(request),
+    path,
+    method: String(request?.method || '').toUpperCase().slice(0, 16) || undefined,
+    occurredAt: new Date(),
+  };
+}
+
+export function writeExceptionResponse(
+  response: any,
+  event: ExceptionEvent,
+  exception?: unknown,
+): void {
+  response.status(event.statusCode).json({
+    code: event.statusCode,
+    message: event.statusCode >= 500
+      ? '服务器内部错误'
+      : clientMessage(exception === undefined ? event.message : exception),
+    data: null,
+    path: event.path,
+    timestamp: new Date().toISOString(),
+    requestId: event.requestId,
+  });
+}
+
 export function fingerprintException(exceptionClass: string, stack: string | undefined): string {
   const frames = String(stack || '')
     .split('\n')
@@ -122,7 +170,7 @@ export function fingerprintException(exceptionClass: string, stack: string | und
     .digest('hex');
 }
 
-function exceptionClassName(exception: unknown): string {
+export function exceptionClassName(exception: unknown): string {
   if (exception instanceof Error) return exception.constructor?.name || exception.name || 'Error';
   if (typeof exception === 'object' && exception !== null && 'name' in exception) {
     return String(exception.name || 'UnknownError').slice(0, 160);
@@ -138,7 +186,7 @@ function exceptionStack(exception: unknown): string | undefined {
   return undefined;
 }
 
-function exceptionMessage(exception: unknown): string {
+export function exceptionMessage(exception: unknown): string {
   if (exception instanceof HttpException) {
     const response = exception.getResponse();
     if (typeof response === 'string') return response;
@@ -151,11 +199,11 @@ function exceptionMessage(exception: unknown): string {
   return exception instanceof Error ? exception.message : String(exception || '未知异常');
 }
 
-function clientMessage(exception: unknown): string {
+export function clientMessage(exception: unknown): string {
   return exceptionMessage(exception) || '请求异常';
 }
 
-function requestPath(request: any): string {
+export function requestPath(request: any): string {
   return String(request?.originalUrl || request?.url || request?.path || '/')
     .split(/[?#]/, 1)[0]
     .slice(0, 512) || '/';
@@ -173,7 +221,7 @@ function positiveId(value: unknown): number | undefined {
   return Number.isInteger(id) && id > 0 ? id : undefined;
 }
 
-function normalizeStatus(value: unknown): number {
+export function normalizeStatus(value: unknown): number {
   const status = Number(value);
   return Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
 }
