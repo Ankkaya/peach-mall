@@ -5,6 +5,7 @@ coverage/
 .idea/
 .vscode/
 .superpowers/
+.deploy/
 *.log
 backend/dist/
 frontend/dist/

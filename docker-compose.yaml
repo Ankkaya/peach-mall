@@ -71,6 +71,7 @@ services:
       - app-net
 
   backend:
+    image: platform-backend:${IMAGE_TAG:-local}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -111,6 +112,7 @@ services:
       - app-net
 
   frontend:
+    image: platform-frontend:${IMAGE_TAG:-local}
     build:
       context: ./frontend
       dockerfile: Dockerfile
