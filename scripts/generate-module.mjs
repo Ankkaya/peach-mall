@@ -949,10 +949,28 @@ Options:
 `);
 }
 
-function printNextSteps(config, result) {
+export function getNextSteps(config) {
   const routeChild = config.routePath.startsWith('/system/')
     ? config.routePath.replace('/system/', '')
     : stripSlashes(config.routePath);
+
+  const steps = [
+    `  1. Add tenantId and Prisma model ${config.className} to backend/prisma/schema.prisma, register it in TENANT_RELATION_POLICY_MODELS, then run migration and generate.`,
+    `  2. Register ${config.classPluralName}Module in backend/src/app.module.ts and backend/src/main.ts Swagger include array.`,
+    '  3. Register the frontend route:',
+    `     { path: '${routeChild}', name: '${config.domainName}', component: () => import('@/views/${config.domainName}/index.vue'), meta: { title: '${config.title}', permission: '${config.permissionPrefix}:view' } }`,
+    '  4. Add or update the canonical SystemMenu definition:',
+    `     code=${config.domainName}, name=${config.title}, path=${config.routePath}, component=views/${config.domainName}/index, permission=${config.permissionPrefix}:view`,
+    '     Grant it to tenants through TenantMenuGrant, then grant it to tenant roles through RoleMenuGrant.',
+    '  5. Add button permissions:',
+  ];
+  for (const [action, label] of ACTIONS) {
+    steps.push(`     ${config.permissionPrefix}:${action} (${label}${config.title})`);
+  }
+  return steps;
+}
+
+function printNextSteps(config, result) {
 
   console.log('');
   console.log(result.created.length > 0 ? 'Created files:' : 'Planned files:');
@@ -962,15 +980,8 @@ function printNextSteps(config, result) {
 
   console.log('');
   console.log('Next steps:');
-  console.log(`  1. Add tenantId and Prisma model ${config.className} to backend/prisma/schema.prisma, register it in TENANT_SCOPED_MODELS, then run migration and generate.`);
-  console.log(`  2. Register ${config.classPluralName}Module in backend/src/app.module.ts and backend/src/main.ts Swagger include array.`);
-  console.log('  3. Register the frontend route:');
-  console.log(`     { path: '${routeChild}', name: '${config.domainName}', component: () => import('@/views/${config.domainName}/index.vue'), meta: { title: '${config.title}', permission: '${config.permissionPrefix}:view' } }`);
-  console.log('  4. Add or seed a Menu row with:');
-  console.log(`     name=${config.title}, path=${config.routePath}, component=views/${config.domainName}/index, permission=${config.permissionPrefix}:view`);
-  console.log('  5. Add button permissions:');
-  for (const [action, label] of ACTIONS) {
-    console.log(`     ${config.permissionPrefix}:${action} (${label}${config.title})`);
+  for (const step of getNextSteps(config)) {
+    console.log(step);
   }
 }
 

@@ -7,6 +7,7 @@ import {
   buildModuleConfig,
   createModuleFiles,
   getModuleFiles,
+  getNextSteps,
 } from './generate-module.mjs';
 
 test('buildModuleConfig normalizes names and defaults route/API paths', () => {
@@ -73,6 +74,21 @@ test('getModuleFiles returns backend and frontend skeleton files without touchin
   assert.doesNotMatch(page, /title: 'ID', key: 'id'/);
   assert.doesNotMatch(page, /PageTableCard/);
   assert.doesNotMatch(page, /function fetchList/);
+});
+
+test('next steps use the canonical system menu grant model', () => {
+  const config = buildModuleConfig({
+    name: 'brands',
+    title: '品牌管理',
+    permission: 'system:brand',
+    route: '/system/brands',
+  });
+  const instructions = getNextSteps(config).join('\n');
+
+  assert.match(instructions, /SystemMenu/);
+  assert.match(instructions, /TenantMenuGrant/);
+  assert.match(instructions, /RoleMenuGrant/);
+  assert.doesNotMatch(instructions, /Add or seed a Menu row/);
 });
 
 test('createModuleFiles dry run returns planned files and writes nothing', async () => {

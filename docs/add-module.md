@@ -46,7 +46,8 @@ pnpm generate:module -- --name brands --title 品牌管理 --permission system:b
 ```prisma
 model Brand {
   id          Int       @id @default(autoincrement())
-  name        String    @unique
+  tenantId    Int
+  name        String
   logo        String?
   description String?
   sort        Int       @default(0)
@@ -55,9 +56,15 @@ model Brand {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime? // 软删除
 
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
   @@index([deletedAt])
 }
 ```
+
+同时在 `Tenant` 模型增加 `brands Brand[]`，并把 `Brand` 加入 `TENANT_RELATION_POLICY_MODELS`。业务 service 必须使用 `TenantPrismaService`，不要直接通过平台级 Prisma delegate 访问租户数据。
 
 运行迁移：
 
@@ -339,33 +346,58 @@ export function deleteBrand(id: number) {
 
 ---
 
-## 6. 注册菜单
+## 6. 注册平台菜单并下发权限
 
-通过管理后台「菜单管理」页面添加：
+菜单定义由平台统一维护。先在平台控制台「菜单管理」创建 `SystemMenu`：
 
 | 字段 | 值 |
 |---|---|
 | 菜单名称 | 品牌管理 |
-| 路由路径 | /brands |
+| 唯一编码 | brands |
+| 路由路径 | /system/brands |
 | 组件路径 | views/brands/index |
+| 权限码 | system:brand:view |
 | 图标 | material-symbols:bookmark-outline |
 | 上级菜单 | （根据你的业务分组选择） |
 
-或者在 `seed.ts` 中添加：
+随后完成两层授权：
+
+1. 平台通过 `TenantMenuGrant` 把该 `SystemMenu` 授予目标租户，形成租户功能上限。
+2. 租户管理员通过 `RoleMenuGrant` 把已获授权的菜单/按钮授予租户角色。
+
+需要随模板初始化时，在 `seed.ts` 中幂等维护平台定义和授权关系：
 
 ```typescript
-await prisma.menu.create({
-  data: {
+const brandMenu = await prisma.systemMenu.upsert({
+  where: { code: 'brands' },
+  update: {
     name: '品牌管理',
-    path: '/brands',
+    path: '/system/brands',
     icon: 'material-symbols:bookmark-outline',
     component: 'views/brands/index',
-    parentId: parentMenuId,
-    order: 1,
-    type: 'menu',
+    permission: 'system:brand:view',
+    isEnabled: true,
+  },
+  create: {
+    code: 'brands',
+    name: '品牌管理',
+    path: '/system/brands',
+    icon: 'material-symbols:bookmark-outline',
+    component: 'views/brands/index',
+    permission: 'system:brand:view',
   },
 });
+
+await prisma.tenantMenuGrant.upsert({
+  where: {
+    tenantId_systemMenuId: { tenantId, systemMenuId: brandMenu.id },
+  },
+  update: {},
+  create: { tenantId, systemMenuId: brandMenu.id },
+});
 ```
+
+按钮权限也创建为 `SystemMenu`（`type: 'button'`），再使用相同的两层授权。租户端的 `/menus` 创建、修改和删除接口会拒绝操作，这是预期的权限边界。
 
 ---
 
@@ -427,7 +459,7 @@ node --test scripts/test-log-privacy.test.mjs scripts/verify-observability-docs.
 运行 `pnpm prisma:generate` 重新生成 client。
 
 **Q: 前端页面加了但看不到？**
-检查菜单表是否添加了对应菜单项，且当前用户的角色已分配该菜单。
+检查平台 `SystemMenu` 是否启用、租户是否存在对应 `TenantMenuGrant`，以及当前用户角色是否存在 `RoleMenuGrant`。
 
 **Q: 需要跨模块调用怎么办？**
 在目标模块的 `module.ts` 中 `exports: [XxxService]`，在调用方的 `module.ts` 中 `imports: [XxxModule]`。

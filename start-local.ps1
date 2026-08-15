@@ -4,12 +4,16 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $ProjectDir
+$script:ComposeEnvArgs = @()
 
 function Show-Usage {
   Write-Host @"
 Usage: .\start-local.ps1 [-Reset]
 
 Starts the five-service local CRUD environment in basic observability mode.
+Reads required MinIO credentials from .env.local or the current environment.
 
 Options:
   -Reset    Stop containers and delete local Docker volumes before starting.
@@ -66,10 +70,11 @@ if ($LASTEXITCODE -eq 0) {
 }
 
 function Invoke-Compose {
+  $composeArgs = @($script:ComposeEnvArgs) + @($args)
   if ($script:ComposeMode -eq "plugin") {
-    & docker compose @args
+    & docker compose @composeArgs
   } else {
-    & docker-compose @args
+    & docker-compose @composeArgs
   }
 
   if ($LASTEXITCODE -ne 0) {
@@ -78,10 +83,11 @@ function Invoke-Compose {
 }
 
 function Get-ComposeOutput {
+  $composeArgs = @($script:ComposeEnvArgs) + @($args)
   $output = if ($script:ComposeMode -eq "plugin") {
-    & docker compose @args
+    & docker compose @composeArgs
   } else {
-    & docker-compose @args
+    & docker-compose @composeArgs
   }
 
   if ($LASTEXITCODE -ne 0) {
@@ -89,6 +95,19 @@ function Get-ComposeOutput {
   }
 
   return $output
+}
+
+function Set-LocalComposeEnvironment {
+  if (Test-Path ".env.local") {
+    $script:ComposeEnvArgs = @("--env-file", ".env.local")
+    Write-Step "Using local Compose environment: .env.local"
+    return
+  }
+
+  if ([string]::IsNullOrWhiteSpace($env:MINIO_ROOT_USER) -or [string]::IsNullOrWhiteSpace($env:MINIO_ROOT_PASSWORD)) {
+    Fail "Missing MinIO credentials. Copy .env.local.example to .env.local, replace MINIO_ROOT_USER and MINIO_ROOT_PASSWORD, then retry."
+  }
+  Write-Step "Using MINIO_ROOT_USER and MINIO_ROOT_PASSWORD from the current environment."
 }
 
 function Show-ServiceLogs {
@@ -173,6 +192,7 @@ function Wait-Http {
   Fail "Timed out waiting for $Name at $Url"
 }
 
+Set-LocalComposeEnvironment
 Write-Step "Starting local development environment..."
 Write-Step "Compose mode: $script:ComposeMode"
 Write-Step "Observability: basic (5 services). Use the documented overlay command for full mode."

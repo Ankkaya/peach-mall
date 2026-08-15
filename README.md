@@ -28,8 +28,10 @@
 git clone <your-repo-url> my-project
 cd my-project
 
-# 2. 启动基础设施（PostgreSQL + Redis + MinIO）
-docker compose up -d db redis minio
+# 2. 准备仅供本机开发的对象存储凭据并启动基础设施
+cp .env.local.example .env.local
+# 编辑 .env.local，替换 MINIO_ROOT_USER / MINIO_ROOT_PASSWORD
+docker compose --env-file .env.local up -d db redis minio
 
 # 3. 后端
 cd backend
@@ -49,8 +51,11 @@ pnpm dev                   # http://localhost:5173
 
 默认 `basic` 模式只启动 `frontend`、`backend`、`db`、`redis`、`minio` 五个服务：
 
+直接使用 Compose 时，必须先从 `.env.local.example` 创建被 Git 忽略的 `.env.local`，并设置 `MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`。这些值只用于本机，禁止复制到测试或生产环境。
+
 ```bash
-docker compose up -d
+cp .env.local.example .env.local
+docker compose --env-file .env.local up -d
 ```
 
 默认启动会保留本地 Docker 数据卷，不会删除 PostgreSQL、Redis、MinIO 的已有数据。
@@ -165,7 +170,7 @@ pnpm generate:module -- --name brands --title 品牌管理 --permission system:b
 2. 数据库：在 `prisma/schema.prisma` 添加 model，运行 `pnpm prisma:migrate`
 3. 后端：在 `app.module.ts` 和 `main.ts` 注册模块
 4. 前端：在 `router/index.ts` 注册路由
-5. 菜单：在数据库 Menu 表添加菜单项和按钮权限（或通过管理后台添加）
+5. 菜单：由平台维护 `SystemMenu`，通过 `TenantMenuGrant` 授予租户功能上限，再通过 `RoleMenuGrant` 分配给租户角色
 
 ## 部署
 

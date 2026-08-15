@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$PROJECT_DIR"
+
 RESET=false
+COMPOSE_ENV_ARGS=()
 
 usage() {
   cat <<'EOF'
 Usage: ./start-local.sh [--reset]
 
 Starts the five-service local CRUD environment in basic observability mode.
+Reads required MinIO credentials from .env.local or the current environment.
 
 Options:
   --reset    Stop containers and delete local Docker volumes before starting.
@@ -73,11 +78,24 @@ detect_compose() {
 }
 
 compose() {
-  "${COMPOSE[@]}" "$@"
+  "${COMPOSE[@]}" "${COMPOSE_ENV_ARGS[@]}" "$@"
 }
 
 compose_output() {
-  "${COMPOSE[@]}" "$@"
+  "${COMPOSE[@]}" "${COMPOSE_ENV_ARGS[@]}" "$@"
+}
+
+configure_local_environment() {
+  if [[ -f .env.local ]]; then
+    COMPOSE_ENV_ARGS=(--env-file .env.local)
+    info "Using local Compose environment: .env.local"
+    return
+  fi
+
+  if [[ -z "${MINIO_ROOT_USER:-}" || -z "${MINIO_ROOT_PASSWORD:-}" ]]; then
+    fail "Missing MinIO credentials. Copy .env.local.example to .env.local, replace MINIO_ROOT_USER and MINIO_ROOT_PASSWORD, then retry."
+  fi
+  info "Using MINIO_ROOT_USER and MINIO_ROOT_PASSWORD from the current environment."
 }
 
 print_service_logs() {
@@ -145,6 +163,7 @@ require_command docker
 require_command curl
 docker info >/dev/null 2>&1 || fail "Docker is not running or current user cannot access Docker."
 detect_compose
+configure_local_environment
 
 info "Starting local development environment..."
 info "Compose command: ${COMPOSE[*]}"
