@@ -236,8 +236,19 @@ test('environment overlays isolate full-only secrets and frontend build argument
 test('CI performs runtime Compose and Nginx validation and basic deploys remove optional containers', () => {
   const ci = read('.github/workflows/ci.yml')
   assert.match(ci, /sh scripts\/verify-observability-config\.sh --require-runtime/)
-  for (const workflow of ['.github/workflows/deploy-production.yml', '.github/workflows/deploy-staging.yml']) {
-    const yaml = read(workflow)
-    assert.match(yaml, /docker compose .* up -d --remove-orphans/, `${workflow} must remove old optional services`)
-  }
+
+  const productionWorkflow = read('.github/workflows/deploy-production.yml')
+  assert.match(productionWorkflow, /scripts\/deploy-production\.sh/)
+  assert.match(
+    read('scripts/deploy-production.sh'),
+    /compose_for_tag .* up -d --no-build --remove-orphans/,
+    'the delegated production entrypoint must remove old optional services',
+  )
+
+  const stagingWorkflow = read('.github/workflows/deploy-staging.yml')
+  assert.match(
+    stagingWorkflow,
+    /docker compose .* up -d --remove-orphans/,
+    '.github/workflows/deploy-staging.yml must remove old optional services',
+  )
 })
