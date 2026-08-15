@@ -19,7 +19,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:observability": "jest --runInBand --runTestsByPath test/observability.e2e-spec.ts test/audit-failure.integration.spec.ts test/log-archive.integration.spec.ts",
-    "test:observability:runtime": "jest --runInBand --runTestsByPath test/audit-failure.integration.spec.ts test/log-archive.integration.spec.ts"
+    "test:observability:runtime": "jest --runInBand --runTestsByPath test/audit-failure.integration.spec.ts test/log-archive.integration.spec.ts",
+    "test:tenant-isolation": "jest --runInBand src/infrastructure/prisma/tenant-isolation.integration.spec.ts"
   },
   "keywords": [],
   "author": "",

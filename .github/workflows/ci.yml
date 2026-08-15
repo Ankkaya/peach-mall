@@ -61,8 +61,15 @@ jobs:
         env:
           DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db?schema=public
         run: |
-          pnpm prisma db push
-          pnpm test --runInBand
+          pnpm prisma migrate deploy
+          pnpm test --runInBand --testPathIgnorePatterns=tenant-isolation.integration.spec.ts
+
+      - name: Verify PostgreSQL tenant isolation
+        working-directory: backend
+        env:
+          CI: "true"
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db?schema=public
+        run: pnpm test:tenant-isolation
 
       - name: Verify backend observability modes and module boundaries
         working-directory: backend

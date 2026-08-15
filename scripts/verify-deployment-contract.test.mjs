@@ -49,3 +49,17 @@ test('production deployment is manual and delegates to the checked-in release sc
   assert.match(workflow, /bash \.deploy\/deploy-production\.sh/)
   assert.doesNotMatch(workflow, /docker tag .*BACKUP_TAG/)
 })
+
+test('CI applies migrations and runs PostgreSQL tenant isolation explicitly', () => {
+  const workflow = read('.github/workflows/ci.yml')
+  assert.match(workflow, /pnpm prisma migrate deploy/)
+  assert.doesNotMatch(workflow, /prisma db push/)
+  assert.match(workflow, /tenant-isolation\.integration\.spec\.ts/)
+  assert.match(workflow, /CI:\s*"true"/)
+
+  const backendManifest = JSON.parse(read('backend/package.json'))
+  assert.equal(
+    backendManifest.scripts['test:tenant-isolation'],
+    'jest --runInBand src/infrastructure/prisma/tenant-isolation.integration.spec.ts',
+  )
+})
