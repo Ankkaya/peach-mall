@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { resolveManualChunk } from './src/build/bundle-chunks'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -18,11 +19,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: env.SOURCE_MAP_UPLOAD_ENABLED === 'true' ? 'hidden' : false,
       rollupOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('tinymce') || id.includes('@tinymce/tinymce-vue')) {
-              return 'tinymce-vendor'
-            }
-          }
+          manualChunks: resolveManualChunk
         }
       }
     },
