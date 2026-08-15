@@ -97,7 +97,7 @@ basic 模式仍保留请求 ID、结构化 stdout、可靠操作审计和登录�
 
 | 模块 | 路径 | 说明 |
 |---|---|---|
-| auth | `domains/auth/` | JWT 登录/注册/当前用户/Token 刷新 |
+| auth | `domains/auth/` | JWT 登录/当前用户/Token 刷新（不开放自助注册） |
 | users | `domains/users/` | 用户 CRUD + 头像 |
 | roles | `domains/roles/` | 角色 CRUD + 菜单权限分配 |
 | menus | `domains/menus/` | 动态菜单（树形）+ 图标解析 |
@@ -248,4 +248,4 @@ platform-template/
 
 ## License
 
-MIT
+[MIT](./LICENSE)

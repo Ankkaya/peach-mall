@@ -1,6 +1,7 @@
 {
   "name": "platform-template",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@10.26.2",
   "scripts": {
     "generate:module": "node scripts/generate-module.mjs",

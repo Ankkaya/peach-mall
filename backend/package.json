@@ -23,7 +23,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
   },
