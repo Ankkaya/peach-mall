@@ -73,6 +73,7 @@ rollback_after_failed_health() {
 require_command docker
 require_command git
 require_command curl
+[[ "$deploy_ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$ ]] || fail "Invalid deployment ref: $deploy_ref"
 [[ -d "$project_dir/.git" ]] || fail "TARGET_DIR is not a Git checkout: $project_dir"
 docker info >/dev/null 2>&1 || fail "Docker is not running or is not accessible."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."

@@ -35,7 +35,7 @@ test('documents basic-by-default and every explicit full Compose topology', () =
   assert.match(combined, /Prisma[^\n]*(?:保留|retained)|(?:保留|retained)[^\n]*Prisma/i)
 })
 
-test('rebuilds the frontend on every documented full-mode switch and basic rollback', () => {
+test('rebuilds the frontend on every full-mode switch and reuses immutable images on rollback', () => {
   const commandSources = [
     'README.md',
     'observability/README.md',
@@ -51,7 +51,8 @@ test('rebuilds the frontend on every documented full-mode switch and basic rollb
       }
     }
   }
-  assert.match(read('docs/observability/rollback.md'), /docker compose -f docker-compose\.yaml -f docker-compose\.production\.yaml up -d --build --remove-orphans/)
+  const rollback = read('docs/observability/rollback.md')
+  assert.match(rollback, /IMAGE_TAG=.*docker compose[\s\S]*?up -d --no-build --remove-orphans/)
 })
 
 test('marks advanced observability runbooks as full-only and uses both production overlays', () => {

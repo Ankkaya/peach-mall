@@ -181,6 +181,8 @@ docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f do
 
 ### 正式环境
 
+项目当前处于开发测试阶段，只有 `main` 分支；正式部署工作流仅允许从 GitHub Actions 手动触发，不会因 `main` 提交自动发布。手动执行时 `deploy_ref` 默认使用 `main`，正式上线后应改为受保护的发布分支或版本标签。
+
 ```bash
 # 默认 basic（5 个服务）
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
@@ -190,6 +192,8 @@ docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f do
 ```
 
 > 正式/测试环境的敏感值通过服务器 `.env` 文件注入，参考 `.env.example`。
+>
+> 每次手动部署会为前后端构建不可变 release tag，并记录当前/上一 release。健康检查失败时只恢复上一版应用镜像，不删除数据库、Redis、MinIO 或观测卷。人工回滚使用 `bash scripts/rollback-production.sh [release-tag]`，详见[非破坏回滚](./docs/observability/rollback.md)。
 
 ### 生产可观测性与运维
 

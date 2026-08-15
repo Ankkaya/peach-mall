@@ -38,3 +38,14 @@ test('manual rollback validates images and never rebuilds or deletes dependencie
   assert.doesNotMatch(script, /^\s*(?:docker compose|compose_for_tag)[^\n]*\sbuild\s/m)
   assert.doesNotMatch(script, /down\s+-v|down\s+--volumes/)
 })
+
+test('production deployment is manual and delegates to the checked-in release script', () => {
+  const workflow = read('.github/workflows/deploy-production.yml')
+  assert.doesNotMatch(workflow, /^\s+push:\s*$/m)
+  assert.match(workflow, /^\s+workflow_dispatch:\s*$/m)
+  assert.match(workflow, /deploy_ref:[\s\S]*?default:\s*main/)
+  assert.match(workflow, /DEPLOY_REF:\s*\$\{\{\s*inputs\.deploy_ref\s*\}\}/)
+  assert.match(workflow, /git show .*scripts\/deploy-production\.sh.*\.deploy\/deploy-production\.sh/)
+  assert.match(workflow, /bash \.deploy\/deploy-production\.sh/)
+  assert.doesNotMatch(workflow, /docker tag .*BACKUP_TAG/)
+})
