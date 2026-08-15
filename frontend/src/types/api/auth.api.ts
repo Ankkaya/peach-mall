@@ -11,16 +11,6 @@ export interface LoginParams {
 }
 
 /**
- * 注册请求参数
- */
-export interface RegisterParams {
-  username: string;
-  password: string;
-  email?: string;
-  name?: string;
-}
-
-/**
  * 刷新令牌请求参数
  */
 export interface RefreshTokenParams {
@@ -42,8 +32,6 @@ export interface AuthResponse {
 export namespace AuthApi {
   /** 登录 */
   export type Login = AuthResponse;
-  /** 注册 */
-  export type Register = AuthResponse;
   /** 刷新令牌 */
   export type Refresh = AuthResponse;
   /** 获取当前用户 */

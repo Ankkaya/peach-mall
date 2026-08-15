@@ -16,7 +16,6 @@ export type {
 export type {
   AuthApi,
   LoginParams,
-  RegisterParams,
   RefreshTokenParams,
   AuthResponse,
 } from './auth.api';

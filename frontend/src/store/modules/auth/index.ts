@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { User, Menu } from '@/types'
-import { login as loginApi, register as registerApi, getCurrentUser } from '@/api/auth'
+import { login as loginApi, getCurrentUser } from '@/api/auth'
 import { getUserMenus } from '@/api/user'
 import router from '@/router'
 import { encryptPassword } from '@/utils/crypto'
@@ -106,23 +106,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 注册（注册接口暂未启用 RSA 加密，沿用明文）
-  const register = async (username: string, password: string, name?: string) => {
-    loading.value = true
-    try {
-      const res = await registerApi({ username, password, name })
-      token.value = res.token
-      user.value = res.user
-      setAuthTokens({ token: res.token, refreshToken: res.refreshToken })
-      await fetchMenus()
-      return true
-    } catch (error) {
-      return false
-    } finally {
-      loading.value = false
-    }
-  }
-
   // 获取当前用户信息
   const fetchUser = async () => {
     if (!token.value) return
@@ -176,7 +159,6 @@ export const useAuthStore = defineStore('auth', () => {
     canAccessMenuPath,
     findMenuTrail,
     login,
-    register,
     fetchUser,
     fetchMenus,
     logout,

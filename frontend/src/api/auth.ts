@@ -2,18 +2,12 @@ import api from './request'
 import type {
   AuthApi,
   LoginParams,
-  RegisterParams,
   RefreshTokenParams,
 } from '@/types/api/index.ts'
 
 // 登录
 export const login = (data: LoginParams) => {
   return api.post<AuthApi.Login>('/auth/login', data)
-}
-
-// 注册
-export const register = (data: RegisterParams) => {
-  return api.post<AuthApi.Register>('/auth/register', data)
 }
 
 // 刷新令牌

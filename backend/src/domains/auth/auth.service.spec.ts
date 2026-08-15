@@ -21,7 +21,6 @@ describe('AuthService refresh tokens', () => {
 
   function createService() {
     const usersService = {
-      create: jest.fn().mockResolvedValue(userWithRoles),
       findById: jest.fn().mockResolvedValue(userWithRoles),
       findByUsername: jest.fn().mockResolvedValue(loginUser),
       findForAuthentication: jest.fn().mockResolvedValue(loginUser),
@@ -100,31 +99,6 @@ describe('AuthService refresh tokens', () => {
       securityLogs,
     };
   }
-
-  it('returns an access token and refresh token after registration', async () => {
-    const { service, redis, securityLogs } = createService();
-
-    const result = await service.register({
-      username: 'admin',
-      password: 'secret',
-    });
-
-    expect(result).toMatchObject({
-      user: userWithRoles,
-      token: 'access-1',
-      refreshToken: 'refresh-1',
-    });
-    expect(redis.setToken).toHaveBeenNthCalledWith(1, 1, 1, 'access-1', expect.any(Number), 'access');
-    expect(redis.setToken).toHaveBeenNthCalledWith(2, 1, 1, 'refresh-1', expect.any(Number), 'refresh');
-    expect(securityLogs.record).toHaveBeenCalledWith(expect.objectContaining({
-      type: LoginLogType.REGISTER,
-      userId: 1,
-      username: 'admin',
-      success: true,
-      reasonCode: 'REGISTER_SUCCESS',
-    }));
-    expect(JSON.stringify(securityLogs.record.mock.calls)).not.toContain('secret');
-  });
 
   it('returns the full user profile with roles after login', async () => {
     const {

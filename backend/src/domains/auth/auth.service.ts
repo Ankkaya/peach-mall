@@ -2,7 +2,6 @@ import { Injectable, InternalServerErrorException, UnauthorizedException } from 
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
-import { CreateUserDto } from '../users/dto/create-user.dto';
 import { CryptoKeysService } from './services/crypto-keys.service';
 import { LoginThrottleService } from './services/login-throttle.service';
 import { TenantPrismaService } from '@/infrastructure/prisma/tenant-prisma.service';
@@ -38,35 +37,6 @@ export class AuthService {
     private readonly tenantLookup: TenantLookupService,
     private readonly securityLogs: LoginSecurityLogService,
   ) {}
-
-  async register(createUserDto: CreateUserDto, ip = 'unknown', userAgent?: string) {
-    await this.tenantAccess.assertTenantUsable(this.prisma.requireTenantId());
-    try {
-      const user = await this.usersService.create(createUserDto);
-      const userWithRoles = await this.usersService.findById(user.id);
-      const result = { user: userWithRoles, ...(await this.generateAuthTokens(user.id)) };
-      await this.recordSecurityEvent({
-        type: LoginLogType.REGISTER,
-        userId: user.id,
-        username: user.username,
-        success: true,
-        reasonCode: 'REGISTER_SUCCESS',
-        ip,
-        userAgent,
-      });
-      return result;
-    } catch (error) {
-      await this.recordSecurityEvent({
-        type: LoginLogType.REGISTER,
-        username: createUserDto.username,
-        success: false,
-        reasonCode: 'REGISTER_FAILED',
-        ip,
-        userAgent,
-      });
-      throw error;
-    }
-  }
 
   async login(loginDto: LoginDto, ip = 'unknown', userAgent?: string) {
     let tenantId: number;
