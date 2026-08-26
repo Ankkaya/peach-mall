@@ -89,9 +89,9 @@ Expected: FAIL because the image/state/script contract does not exist.
 
 Add `image: platform-backend:${IMAGE_TAG:-local}` and `image: platform-frontend:${IMAGE_TAG:-local}` beside the existing build definitions. Ignore `.deploy/`.
 
-Implement `deploy-production.sh) with these phases: fetch and validate `origin/${DEPLOY_REF:-main}`; detached checkout; compute `<short-sha>-<utc-timestamp>`; read the previous state; build and migrate with `IMAGE_TAG=<release>`; start with `--no-build); poll `/health); atomically write state only after success. On health failure stop only backend/frontend and restart the validated previous tag with `--no-build --no-deps`. If no previous tag exists, fail with an actionable manual-recovery message. Never delete volumes.
+Implement `deploy-production.sh) with these phases: fetch and validate `origin/${DEPLOY_REF:-main}`; detached checkout; compute `<short-sha>-<utc-timestamp>`; read the previous state; build and migrate with `IMAGE_TAG=<release>`; start with `--no-build); poll `/health/ready); atomically write state only after success. On health failure stop only backend/frontend and restart the validated previous tag with `--no-build --no-deps`. If no previous tag exists, fail with an actionable manual-recovery message. Never delete volumes.
 
-Implement `rollback-production.sh) to validate the target image exists, start only backend/frontend with the selected tag, poll `/health), then atomically update `.deploy/current-release`.
+Implement `rollback-production.sh) to validate the target image exists, start only backend/frontend with the selected tag, poll `/health/ready), then atomically update `.deploy/current-release`.
 
 - [ ] **Step 4: Run contract and shell syntax checks**
 
@@ -306,6 +306,5 @@ Expected: all applicable tests pass; no active registration client or ISC metada
 - [ ] **Step 4: Commit only concrete verification corrections**
 
 If a regression is found, fix it in the owning task's files, rerun the focused test and complete suite, then commit with a focused message. Do not broaden scope during this final pass.
-
 
 

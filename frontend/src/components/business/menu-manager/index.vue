@@ -379,8 +379,8 @@ const flattenMenus = (list: Menu[]): Menu[] => {
   ])
 }
 
-const handleExport = () => {
-  exportExcel('菜单管理', flattenMenus(data.value), [
+const handleExport = async () => {
+  await exportExcel('菜单管理', flattenMenus(data.value), [
     { title: 'ID', value: 'id' },
     { title: '菜单名称', value: 'name' },
     { title: '路由路径', value: row => row.path || '' },

@@ -28,7 +28,7 @@ wait_for_health() {
   local delay_seconds="${2:-3}"
   local attempt
   for attempt in $(seq 1 "$attempts"); do
-    if curl -fsS http://localhost:3001/health >/dev/null 2>&1; then
+    if curl -fsS http://localhost:3001/health/ready >/dev/null 2>&1; then
       return 0
     fi
     echo "Waiting for backend health ($attempt/$attempts)..."

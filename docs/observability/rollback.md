@@ -21,7 +21,7 @@
 .deploy/previous-release
 ```
 
-只有新版本通过 `/health` 后才更新状态文件。旧镜像不会在发布阶段删除。
+只有新版本通过 `/health/ready` 后才更新状态文件。旧镜像不会在发布阶段删除。
 
 ## 自动回滚
 
@@ -31,7 +31,7 @@
 2. 使用新 release tag 构建 backend/frontend。
 3. 启动基础设施并执行 `prisma migrate deploy`。
 4. 使用 `--no-build` 启动新应用镜像。
-5. 轮询后端 `/health`。
+5. 轮询后端 `/health/ready`。
 6. 健康检查失败时，验证上一 release 的两张镜像仍存在，然后只替换 backend/frontend。
 
 自动回滚命令等价于：
@@ -114,7 +114,7 @@ basic 的高级日志 API 与 Grafana/Faro 入口返回 404；Prisma 日志表�
 IMAGE_TAG="$(cat .deploy/current-release)" docker compose \
   -f docker-compose.yaml \
   -f docker-compose.production.yaml ps
-curl -fsS http://localhost:3001/health
+curl -fsS http://localhost:3001/health/ready
 ```
 
 随后核对租户隔离、平台/租户登录、关键权限和审计投递。失败 release 镜像应保留到故障证据收集完成。

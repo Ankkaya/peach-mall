@@ -97,6 +97,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  async checkHealth(): Promise<void> {
+    if (!this.client.isReady) {
+      throw new Error('Redis 尚未就绪');
+    }
+    await this.client.ping();
+  }
+
   /** 租户数据必须通过此命名空间访问，避免不同租户共享裸 key。 */
   forTenant(tenantId: number): ScopedRedisClient {
     if (!Number.isInteger(tenantId) || tenantId <= 0) {

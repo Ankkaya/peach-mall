@@ -224,7 +224,7 @@ Invoke-Compose run --rm backend npx prisma db seed
 
 Write-Step "Starting backend service..."
 Invoke-Compose up -d backend
-Wait-Http -Name "Backend health" -Url "http://localhost:3001/health" -TimeoutSeconds 120
+Wait-Http -Name "Backend readiness" -Url "http://localhost:3001/health/ready" -TimeoutSeconds 120
 
 Write-Step "Building and starting frontend service..."
 Invoke-Compose up -d --build frontend

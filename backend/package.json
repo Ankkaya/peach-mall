@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build --path tsconfig.build.json",
     "start": "node dist/src/main.js",
     "start:dev": "nest start --watch --entryFile src/main",
     "test:purchase-flow": "node scripts/test-purchase-flow.mjs",

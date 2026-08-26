@@ -82,6 +82,10 @@ export class PlatformPrismaService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  async checkHealth(): Promise<void> {
+    await this.prisma.$queryRaw`SELECT 1`;
+  }
+
   get platformUser() {
     return this.prisma.platformUser;
   }

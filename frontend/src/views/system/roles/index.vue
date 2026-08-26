@@ -74,8 +74,8 @@ const { data, selectedRowKeys, getData, getDataByPage, reloadAfterDelete } = tab
 
 function openPermission(role: Role) { activeRole.value = role; permissionVisible.value = true }
 async function handleOperateSubmitted(type: TableOperateType) { type === 'create' ? await getDataByPage() : await getData() }
-function handleExport() {
-  exportExcel('角色管理', data.value, [
+async function handleExport() {
+  await exportExcel('角色管理', data.value, [
     { title: 'ID', value: 'id' }, { title: '角色名称', value: 'name' }, { title: '角色编码', value: 'code' },
     { title: '描述', value: row => row.description || '' }, { title: '创建时间', value: row => formatDate(row.createdAt) },
   ])

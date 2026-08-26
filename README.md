@@ -78,7 +78,7 @@ docker compose --env-file .env.local up -d
 ./start-local.ps1 -Reset
 ```
 
-脚本会检查 Docker / Docker Compose、五个基础服务的健康状态、数据库迁移、种子数据、后端 `/health` 和前端访问状态。常规开发不要使用 reset，除非你明确希望清空本地数据库和对象存储数据。
+脚本会检查 Docker / Docker Compose、五个基础服务的健康状态、数据库迁移、种子数据、后端 `/health/ready` 和前端访问状态。常规开发不要使用 reset，除非你明确希望清空本地数据库和对象存储数据。
 
 完整日志、指标、Trace 和 Grafana 是显式启用的 `full` 模式，共 14 个服务：
 

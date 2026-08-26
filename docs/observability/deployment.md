@@ -49,7 +49,7 @@ docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml run --rm backend pnpm prisma:seed
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --remove-orphans
 docker compose -f docker-compose.yaml -f docker-compose.production.yaml ps
-curl -fsS https://<服务器域名>/health
+curl -fsS https://<服务器域名>/health/ready
 ```
 
 显式生产 full 使用四个文件，顺序不可交换：

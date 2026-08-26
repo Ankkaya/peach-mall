@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx'
-
 export interface ExportColumn<T> {
   title: string
   value: keyof T | ((row: T) => string | number | boolean | null | undefined)
@@ -13,7 +11,8 @@ const normalizeCellValue = (value: unknown) => {
   return value
 }
 
-export function exportExcel<T>(filename: string, rows: T[], columns: ExportColumn<T>[]) {
+export async function exportExcel<T>(filename: string, rows: T[], columns: ExportColumn<T>[]) {
+  const XLSX = await import('xlsx')
   const data = rows.map((row) => {
     return columns.reduce<Record<string, unknown>>((record, column) => {
       const value = typeof column.value === 'function'

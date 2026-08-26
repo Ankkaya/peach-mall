@@ -186,8 +186,8 @@ async function handleOperateSubmitted(type: TableOperateType) {
   type === 'create' ? await getDataByPage() : await getData()
 }
 
-function handleExport() {
-  exportExcel('用户管理', data.value, [
+async function handleExport() {
+  await exportExcel('用户管理', data.value, [
     { title: 'ID', value: 'id' },
     { title: '用户名', value: 'username' },
     { title: '邮箱', value: row => row.email || '' },

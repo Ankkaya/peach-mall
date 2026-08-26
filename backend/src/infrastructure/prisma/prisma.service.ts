@@ -84,4 +84,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await this.pool.end();
     this.logger.log('✅ 数据库连接已断开');
   }
+
+  async checkHealth(): Promise<void> {
+    await this.$queryRaw`SELECT 1`;
+  }
 }

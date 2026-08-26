@@ -196,7 +196,7 @@ compose run --rm backend npx prisma db seed
 
 info "Starting backend service..."
 compose up -d backend
-wait_for_http "Backend health" "http://localhost:3001/health" 120
+wait_for_http "Backend readiness" "http://localhost:3001/health/ready" 120
 
 info "Building and starting frontend service..."
 compose up -d --build frontend

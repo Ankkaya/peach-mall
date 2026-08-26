@@ -72,6 +72,13 @@ export class MinioService implements OnModuleInit {
     }
   }
 
+  async checkHealth(): Promise<void> {
+    const bucketExists = await this.minioClient.bucketExists(this.bucketName);
+    if (!bucketExists) {
+      throw new Error(`MinIO 存储桶不存在: ${this.bucketName}`);
+    }
+  }
+
   /**
    * 上传文件
    */
