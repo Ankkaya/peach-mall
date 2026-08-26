@@ -75,9 +75,9 @@ test('submits tenant and platform summaries with the correct app and tenant head
 
   assert.equal(calls[0].url, '/api/observability/frontend-errors')
   assert.equal(calls[0].init.headers['X-Observability-App-Id'], 'tenant-admin')
-  assert.equal(calls[0].init.headers.tenant_id, '42')
+  assert.equal(calls[0].init.headers['x-tenant-id'], '42')
   assert.equal(calls[1].init.headers['X-Observability-App-Id'], 'platform-admin')
-  assert.equal('tenant_id' in calls[1].init.headers, false)
+  assert.equal('x-tenant-id' in calls[1].init.headers, false)
   assert.equal('Authorization' in calls[0].init.headers, false)
 })
 

@@ -1,6 +1,6 @@
 <template>
   <PageContainer class="platform-plans-view">
-    <BaseTable :result="table" show-create create-label="新增套餐" create-permission="platform:plan:create" :permission-checker="authStore.hasPermission" @create="openCreate" />
+    <BaseTable :result="table" :query-fields="queryFields" show-create create-label="新增套餐" create-permission="platform:plan:create" :permission-checker="authStore.hasPermission" @create="openCreate" />
     <PlanOperateModal v-model:show="operateVisible" :operate-type="operateType" :editing-data="editingData" @submitted="handleSubmitted" />
   </PageContainer>
 </template>
@@ -16,7 +16,8 @@ import { useTable } from '@/composables/table/useTable'
 import { useTableOperate, type TableOperateType } from '@/composables/table/useTableOperate'
 import { usePlatformAuthStore } from '@/store'
 import type { SaasPlan } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
+import type { TableQueryField } from '@/types/table'
+import { autoFitTableColumns, createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
 import PlanOperateModal from './modules/PlanOperateModal.vue'
 
 const authStore = usePlatformAuthStore()
@@ -25,10 +26,23 @@ const dialog = useDialog()
 const statusUpdatingId = ref<number>()
 const { visible: operateVisible, operateType, editingData, openCreate, openEdit } = useTableOperate<SaasPlan>()
 const formatLimit = (value?: number | null, unit = '') => value == null ? '不限' : `${value}${unit}`
+
+interface PlanQuery {
+  [key: string]: unknown
+  keyword: string
+  isEnabled?: boolean
+}
+const queryFields: TableQueryField<PlanQuery>[] = [
+  { key: 'keyword', label: '套餐', placeholder: '请输入套餐名称或编码' },
+  { key: 'isEnabled', label: '状态', type: 'select', options: [
+    { label: '启用', value: true },
+    { label: '停用', value: false },
+  ] },
+]
 const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
   createIndexColumn<SaasPlan>(),
   { title: '名称', key: 'name' },
-  { title: '编码', key: 'code' },
+  { title: '套餐编码', key: 'code' },
   { title: '状态', key: 'isEnabled', render: row => h(NSwitch, {
     value: row.isEnabled,
     loading: statusUpdatingId.value === row.id,
@@ -39,7 +53,7 @@ const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
   { title: '用户上限', key: 'userLimit', render: row => formatLimit(row.userLimit, '人') },
   { title: '存储上限', key: 'storageLimitMb', render: row => formatLimit(row.storageLimitMb, 'MB') },
   { title: '订阅天数', key: 'durationDays', render: row => formatLimit(row.durationDays, '天') },
-  { title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' },
+  createDefaultHiddenColumn({ title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' }),
   createActionColumn<SaasPlan>({ title: '操作', key: 'actions', render: row => {
     const actions: VNode[] = []
     if (authStore.hasPermission('platform:plan:update')) actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openEdit(row) }, { default: () => '编辑' }))
@@ -47,7 +61,18 @@ const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
     return actions.length ? h(NSpace, null, { default: () => actions }) : '-'
   } }, 2),
 ])
-const table = useTable<SaasPlan, Record<string, never>>({ key: 'platform-plans', mode: 'list', initialQuery: {}, fetch: getPlatformPlans, columns, rowKey: 'id', onError: () => message.error('获取套餐列表失败') })
+const table = useTable<SaasPlan, PlanQuery>({
+  key: 'platform-plans', mode: 'list', initialQuery: { keyword: '' },
+  fetch: async (query) => {
+    const rows = await getPlatformPlans()
+    const keyword = query.keyword?.trim().toLocaleLowerCase()
+    return rows.filter(row => (
+      (!keyword || [row.name, row.code].some(value => value.toLocaleLowerCase().includes(keyword)))
+      && (query.isEnabled === undefined || row.isEnabled === query.isEnabled)
+    ))
+  },
+  columns, rowKey: 'id', onError: () => message.error('获取套餐列表失败'),
+})
 async function updatePlanStatus(row: SaasPlan, isEnabled: boolean) {
   if (statusUpdatingId.value !== undefined) return
   statusUpdatingId.value = row.id

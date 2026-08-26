@@ -108,7 +108,7 @@ export async function submitFrontendErrorSummary(
     'Content-Type': 'application/json',
     'X-Observability-App-Id': options.appId,
   }
-  if (!options.platform && options.tenantId) headers.tenant_id = options.tenantId
+  if (!options.platform && options.tenantId) headers['x-tenant-id'] = options.tenantId
 
   try {
     const fetcher = options.fetchImpl || fetch

@@ -2,6 +2,7 @@
   <PageContainer class="platform-tenants-view">
     <BaseTable
       :result="table"
+      :query-fields="queryFields"
       show-create
       create-label="新增租户"
       create-permission="platform:tenant:create"
@@ -108,7 +109,7 @@
 <script setup lang="ts">
 import { computed, h, reactive, ref, type VNode } from 'vue'
 import type { DataTableColumns, FormInst, FormRules, TreeOption } from 'naive-ui'
-import { NButton, NSpace, NSwitch, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpace, NSwitch, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
 import {
   createPlatformTenant,
@@ -125,8 +126,10 @@ import SmartFormContainer from '@/components/common/SmartFormContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import TenantAdminDrawer from './modules/TenantAdminDrawer.vue'
 import { usePlatformAuthStore } from '@/store'
-import type { CreateTenantDto, Menu, SaasPlan, Tenant, UpdateTenantDto } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
+import type { CreateTenantDto, Menu, SaasPlan, SubscriptionStatus, Tenant, UpdateTenantDto } from '@/types'
+import type { TableQueryField } from '@/types/table'
+import { autoFitTableColumns, createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
+import { getSubscriptionStatusMeta, subscriptionStatusOptions } from '@/utils/platform-display'
 import {
   collectGrantedMenuIds,
   formatTenantMenuGrantLabel,
@@ -214,6 +217,24 @@ const planOptions = computed(() => plans.value.map(plan => ({
   disabled: !plan.isEnabled,
 })))
 
+interface TenantQuery {
+  [key: string]: unknown
+  keyword: string
+  isEnabled?: boolean
+  planId?: number
+  subscriptionStatus?: SubscriptionStatus
+}
+
+const queryFields = computed<TableQueryField<TenantQuery>[]>(() => [
+  { key: 'keyword', label: '租户', placeholder: '请输入租户名称或编码' },
+  { key: 'planId', label: '套餐', type: 'select', options: planOptions.value.map(({ disabled: _disabled, ...option }) => option) },
+  { key: 'isEnabled', label: '状态', type: 'select', options: [
+    { label: '启用', value: true },
+    { label: '停用', value: false },
+  ] },
+  { key: 'subscriptionStatus', label: '订阅状态', type: 'select', options: subscriptionStatusOptions },
+])
+
 const convertToTreeOptions = (list: Menu[]): TreeOption[] => {
   return list.map((menu) => ({
     label: formatTenantMenuGrantLabel(menu),
@@ -239,7 +260,7 @@ const formatLimit = (override?: number | null, planValue?: number | null, unit =
 const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
   createIndexColumn<Tenant>(),
   { title: '租户名称', key: 'name' },
-  { title: '编码', key: 'code' },
+  { title: '租户编码', key: 'code' },
   {
     title: '状态',
     key: 'isEnabled',
@@ -258,7 +279,10 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
   {
     title: '订阅状态',
     key: 'subscriptionStatus',
-    render: (row) => row.subscription?.status || '-',
+    render: (row) => {
+      const meta = getSubscriptionStatusMeta(row.subscription?.status)
+      return meta ? h(NTag, { type: meta.type, bordered: false }, { default: () => meta.label }) : '-'
+    },
   },
   {
     title: '用户上限',
@@ -270,21 +294,21 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
     key: 'storageLimit',
     render: (row) => formatLimit(null, row.subscription?.plan?.storageLimitMb, 'MB'),
   },
-  {
+  createDefaultHiddenColumn({
     title: '联系人',
     key: 'contactName',
     render: (row) => row.contactName || '-',
-  },
-  {
+  }),
+  createDefaultHiddenColumn({
     title: '联系人邮箱',
     key: 'contactEmail',
     render: (row) => row.contactEmail || '-',
-  },
-  {
+  }),
+  createDefaultHiddenColumn({
     title: '创建时间',
     key: 'createdAt',
     render: (row) => formatDate(row.createdAt),
-  },
+  }),
   createActionColumn<Tenant>({
     title: '操作',
     key: 'actions',
@@ -324,17 +348,23 @@ const createColumns = (): DataTableColumns<Tenant> => autoFitTableColumns([
 ])
 
 const columns = createColumns()
-const table = useTable<Tenant, Record<string, never>>({
+const table = useTable<Tenant, TenantQuery>({
   key: 'platform-tenants',
   mode: 'list',
-  initialQuery: {},
-  fetch: async () => {
+  initialQuery: { keyword: '' },
+  fetch: async (query) => {
     const [tenantList, planList] = await Promise.all([
       getPlatformTenants(),
       getPlatformPlans(),
     ])
     plans.value = planList
-    return tenantList
+    const keyword = query.keyword?.trim().toLocaleLowerCase()
+    return tenantList.filter(row => (
+      (!keyword || [row.name, row.code].some(value => value.toLocaleLowerCase().includes(keyword)))
+      && (query.isEnabled === undefined || row.isEnabled === query.isEnabled)
+      && (query.planId === undefined || row.subscription?.planId === query.planId)
+      && (query.subscriptionStatus === undefined || row.subscription?.status === query.subscriptionStatus)
+    ))
   },
   columns,
   rowKey: 'id',

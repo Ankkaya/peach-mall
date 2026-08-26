@@ -38,23 +38,26 @@ test('keeps table headers left aligned while preserving body alignment', () => {
   assert.equal(columns[1].align, 'center')
 })
 
-test('normalizes all data table headers to left alignment', () => {
-  const columns = normalizeTableHeaderAlign([
-    { title: '状态', key: 'status', titleAlign: 'center', align: 'center' },
+test('keeps explicit header alignment and defaults unspecified headers to left', () => {
+  const [centered, defaulted, grouped] = normalizeTableHeaderAlign([
+    { title: '排序', key: 'order', titleAlign: 'center' },
+    { title: '名称', key: 'name' },
     {
       title: '分组',
       key: 'group',
       titleAlign: 'center',
       children: [
-        { title: '名称', key: 'name', titleAlign: 'center' },
+        { title: '类型', key: 'type', titleAlign: 'center' },
+        { title: '说明', key: 'description' },
       ],
     },
     { type: 'selection', titleAlign: 'center' },
   ])
 
-  assert.equal(columns[0].titleAlign, 'left')
-  assert.equal(columns[0].align, 'center')
-  assert.equal(columns[1].titleAlign, 'left')
-  assert.equal(columns[1].children[0].titleAlign, 'left')
-  assert.equal(columns[2].titleAlign, 'center')
+  assert.equal(centered.titleAlign, 'center')
+  assert.equal(defaulted.titleAlign, 'left')
+  assert.equal(grouped.titleAlign, 'center')
+  assert.equal(grouped.children[0].titleAlign, 'center')
+  assert.equal(grouped.children[1].titleAlign, 'left')
+  assert.equal(normalizeTableHeaderAlign([{ type: 'selection', titleAlign: 'center' }])[0].titleAlign, 'center')
 })

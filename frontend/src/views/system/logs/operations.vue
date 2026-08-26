@@ -1,6 +1,5 @@
 <template>
   <PageContainer>
-    <SystemLogNav />
     <n-alert v-if="table.error.value" type="error" class="mb-4">{{ errorMessage(table.error.value, '获取操作审计失败') }}</n-alert>
     <BaseTable
       :result="table"
@@ -49,7 +48,6 @@ import AsyncLogExportModal from './components/AsyncLogExportModal.vue'
 import CorrelationLinks from './components/CorrelationLinks.vue'
 import JsonDiffViewer from './components/JsonDiffViewer.vue'
 import LogDetailDrawer, { type LogDetailSection } from './components/LogDetailDrawer.vue'
-import SystemLogNav from './components/SystemLogNav.vue'
 import { createInitialTimeRange, errorMessage, formatLogDateTime, serializeLogFilters, timeRangeField, type LogTimeQuery } from './log-page-utils'
 
 interface OperationQuery extends LogTimeQuery {

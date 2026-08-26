@@ -25,11 +25,12 @@ export class SystemLogsService {
   findOperationLogs(query: QueryOperationLogDto) {
     const where = this.tenantWhere(query, {
       ...(query.userId ? { userId: query.userId } : {}),
-      ...(query.module ? { module: query.module } : {}),
+      ...(query.module ? { module: { contains: query.module, mode: 'insensitive' } } : {}),
       ...(query.method ? { method: query.method } : {}),
       ...(query.path ? { path: { contains: query.path } } : {}),
       ...(query.statusCode ? { statusCode: query.statusCode } : {}),
       ...(query.action ? { action: query.action as LogAction } : {}),
+      ...(query.success !== undefined ? { success: query.success } : {}),
       ...(query.requestId ? { requestId: query.requestId } : {}),
       ...(query.traceId ? { traceId: query.traceId } : {}),
     });
@@ -45,6 +46,7 @@ export class SystemLogsService {
       ...(query.userId ? { userId: query.userId } : {}),
       ...(query.type ? { type: query.type as LoginLogType } : {}),
       ...(query.success !== undefined ? { success: query.success } : {}),
+      ...(query.reasonCode ? { reasonCode: query.reasonCode } : {}),
       ...(query.requestId ? { requestId: query.requestId } : {}),
       ...(query.traceId ? { traceId: query.traceId } : {}),
     });

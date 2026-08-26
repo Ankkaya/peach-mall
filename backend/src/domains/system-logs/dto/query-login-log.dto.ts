@@ -25,6 +25,11 @@ export class QueryLoginLogDto extends PagedTimeRangeDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(160)
+  reasonCode?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(128)
   requestId?: string;
 

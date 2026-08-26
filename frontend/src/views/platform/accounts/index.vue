@@ -1,6 +1,6 @@
 <template>
   <PageContainer class="platform-accounts-view">
-    <BaseTable :result="table" show-create create-label="新增平台账号" create-permission="platform:account:create" :permission-checker="authStore.hasPermission" @create="openCreate" />
+    <BaseTable :result="table" :query-fields="queryFields" show-create create-label="新增平台账号" create-permission="platform:account:create" :permission-checker="authStore.hasPermission" @create="openCreate" />
     <PlatformAccountModal v-model:show="operateVisible" :operate-type="operateType" :editing-data="editingData" @submitted="handleSubmitted" />
     <PlatformAccountPasswordModal v-model:show="passwordVisible" :account="activeAccount" />
   </PageContainer>
@@ -17,7 +17,8 @@ import { useTable } from '@/composables/table/useTable'
 import { useTableOperate, type TableOperateType } from '@/composables/table/useTableOperate'
 import { usePlatformAuthStore } from '@/store'
 import type { PlatformUser } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
+import type { TableQueryField } from '@/types/table'
+import { autoFitTableColumns, createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
 import PlatformAccountModal from './modules/PlatformAccountModal.vue'
 import PlatformAccountPasswordModal from './modules/PlatformAccountPasswordModal.vue'
 
@@ -30,6 +31,25 @@ const statusUpdatingId = ref<number>()
 const { visible: operateVisible, operateType, editingData, openCreate, openEdit } = useTableOperate<PlatformUser>()
 const canGrantSuperAdmin = computed(() => authStore.user?.isSuperAdmin === true)
 const canManageTarget = (row: PlatformUser) => canGrantSuperAdmin.value || !row.isSuperAdmin
+
+interface AccountQuery {
+  [key: string]: unknown
+  keyword: string
+  isSuperAdmin?: boolean
+  isEnabled?: boolean
+}
+
+const queryFields: TableQueryField<AccountQuery>[] = [
+  { key: 'keyword', label: '账号', placeholder: '请输入用户名、姓名或邮箱' },
+  { key: 'isSuperAdmin', label: '账号类型', type: 'select', options: [
+    { label: '超级管理员', value: true },
+    { label: '平台运营员', value: false },
+  ] },
+  { key: 'isEnabled', label: '状态', type: 'select', options: [
+    { label: '启用', value: true },
+    { label: '停用', value: false },
+  ] },
+]
 
 const columns: DataTableColumns<PlatformUser> = autoFitTableColumns([
   createIndexColumn<PlatformUser>(),
@@ -46,7 +66,7 @@ const columns: DataTableColumns<PlatformUser> = autoFitTableColumns([
     }, { checked: () => '启用', unchecked: () => '停用' }),
   },
   { title: '权限数', key: 'permissions', render: row => row.isSuperAdmin ? '全部' : `${row.permissions.length} 项` },
-  { title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' },
+  createDefaultHiddenColumn({ title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' }),
   createActionColumn<PlatformUser>({ title: '操作', key: 'actions', render: row => {
     const actions: VNode[] = []
     if (canManageTarget(row) && authStore.hasPermission('platform:account:update')) actions.push(h(NButton, { text: true, type: 'primary', onClick: () => openEdit(row) }, { default: () => '编辑' }))
@@ -56,7 +76,23 @@ const columns: DataTableColumns<PlatformUser> = autoFitTableColumns([
   } }, 3),
 ])
 
-const table = useTable<PlatformUser, Record<string, never>>({ key: 'platform-accounts', mode: 'list', initialQuery: {}, fetch: getPlatformAccounts, columns, rowKey: 'id', onError: error => message.error((error as { message?: string }).message || '获取平台账号失败') })
+const table = useTable<PlatformUser, AccountQuery>({
+  key: 'platform-accounts',
+  mode: 'list',
+  initialQuery: { keyword: '' },
+  fetch: async (query) => {
+    const rows = await getPlatformAccounts()
+    const keyword = query.keyword?.trim().toLocaleLowerCase()
+    return rows.filter(row => (
+      (!keyword || [row.username, row.name, row.email].some(value => value?.toLocaleLowerCase().includes(keyword)))
+      && (query.isSuperAdmin === undefined || row.isSuperAdmin === query.isSuperAdmin)
+      && (query.isEnabled === undefined || row.isEnabled === query.isEnabled)
+    ))
+  },
+  columns,
+  rowKey: 'id',
+  onError: error => message.error((error as { message?: string }).message || '获取平台账号失败'),
+})
 async function updateAccountStatus(row: PlatformUser, isEnabled: boolean) {
   if (statusUpdatingId.value !== undefined) return
   statusUpdatingId.value = row.id

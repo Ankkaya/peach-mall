@@ -65,7 +65,7 @@ function responsePayload(url) {
   return { id: 1 }
 }
 
-test('every platform log API uses the platform token and never sends tenant_id', async () => {
+test('every platform log API uses the platform token and never sends a tenant header', async () => {
   globalThis.localStorage = createStorage()
   globalThis.localStorage.setItem('tenant_id', '987')
   globalThis.localStorage.setItem('token', 'tenant-token-must-not-be-used')
@@ -116,7 +116,7 @@ test('every platform log API uses the platform token and never sends tenant_id',
   for (const request of requests) {
     const headers = request.headers.toJSON()
     assert.equal(headers.Authorization, 'Bearer platform-log-token')
-    assert.equal(Object.keys(headers).some(key => key.toLowerCase() === 'tenant_id'), false)
+    assert.equal(Object.keys(headers).some(key => ['tenant_id', 'x-tenant-id'].includes(key.toLowerCase())), false)
     assert.match(request.url, /^\/platform\/logs\//)
   }
 })

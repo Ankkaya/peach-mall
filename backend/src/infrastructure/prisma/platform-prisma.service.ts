@@ -182,6 +182,9 @@ export class PlatformPrismaService {
       data: {
         action: PlatformOperationAction.OTHER,
         module: 'tenant-bypass',
+        semanticAction: 'TENANT_BYPASS',
+        source: context.caller,
+        targetType: context.affectedModels.join(','),
         targetId: context.correlationId,
         description: `${context.caller}: ${context.reason}`,
         requestBody: JSON.stringify(context),

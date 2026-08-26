@@ -9,7 +9,18 @@ import { QueryLoginLogDto } from '@/domains/system-logs/dto/query-login-log.dto'
 import { QueryOperationLogDto } from '@/domains/system-logs/dto/query-operation-log.dto';
 
 const PLATFORM_AUDIT_ACTIONS = new Set(['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'OTHER']);
+const PLATFORM_AUDIT_MODULE_ALIASES: Record<string, readonly string[]> = {
+  'saas-tenants': ['saas-tenants', 'tenant'],
+  'system-menus': ['system-menus', 'saas-menus'],
+};
 const NON_TENANT_ACTOR_DOMAINS = ['PLATFORM', 'SYSTEM', 'ANONYMOUS'] as const;
+
+function platformAuditModuleFilter(module: string) {
+  const aliases = PLATFORM_AUDIT_MODULE_ALIASES[module];
+  return aliases
+    ? { in: [...aliases], mode: 'insensitive' as const }
+    : { contains: module, mode: 'insensitive' as const };
+}
 
 @Injectable()
 export class PlatformLogsService {
@@ -21,7 +32,7 @@ export class PlatformLogsService {
   findOperationLogs(query: QueryOperationLogDto) {
     return this.page(this.prisma.platformOperationLog, this.where(query, {
       ...(query.userId ? { platformUserId: query.userId } : {}),
-      ...(query.module ? { module: query.module } : {}),
+      ...(query.module ? { module: platformAuditModuleFilter(query.module) } : {}),
       ...(query.method ? { method: query.method } : {}),
       ...(query.path ? { path: { contains: query.path } } : {}),
       ...(query.statusCode ? { statusCode: query.statusCode } : {}),
@@ -30,6 +41,7 @@ export class PlatformLogsService {
           ? { action: query.action }
           : { id: -1 }
         : {}),
+      ...(query.success !== undefined ? { success: query.success } : {}),
       ...(query.requestId ? { requestId: query.requestId } : {}),
       ...(query.traceId ? { traceId: query.traceId } : {}),
     }), query);
@@ -44,6 +56,7 @@ export class PlatformLogsService {
       ...(query.userId ? { platformUserId: query.userId } : {}),
       ...(query.type ? { type: query.type } : {}),
       ...(query.success !== undefined ? { success: query.success } : {}),
+      ...(query.reasonCode ? { reasonCode: query.reasonCode } : {}),
       ...(query.requestId ? { requestId: query.requestId } : {}),
       ...(query.traceId ? { traceId: query.traceId } : {}),
     }), query);

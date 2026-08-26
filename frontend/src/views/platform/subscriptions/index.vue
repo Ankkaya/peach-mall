@@ -1,11 +1,11 @@
 <template>
   <PageContainer class="platform-subscriptions-view">
-    <BaseTable :result="table" :permission-checker="platformAuthStore.hasPermission" />
+    <BaseTable :result="table" :query-fields="queryFields" :permission-checker="platformAuthStore.hasPermission" />
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { h, type VNode } from 'vue'
+import { computed, h, ref, type VNode } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
 import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
@@ -18,12 +18,28 @@ import PageContainer from '@/components/common/PageContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import { usePlatformAuthStore } from '@/store'
 import type { SubscriptionStatus, TenantSubscription } from '@/types'
-import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
+import type { TableQueryField } from '@/types/table'
+import { autoFitTableColumns, createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
 import { formatSubscriptionDuration } from '@/utils/platform-date-range'
+import { getSubscriptionStatusMeta, subscriptionStatusOptions } from '@/utils/platform-display'
 
 const platformAuthStore = usePlatformAuthStore()
 const message = useMessage()
 const dialog = useDialog()
+const planOptions = ref<Array<{ label: string; value: number }>>([])
+
+interface SubscriptionQuery {
+  [key: string]: unknown
+  keyword: string
+  planId?: number
+  status?: SubscriptionStatus
+}
+
+const queryFields = computed<TableQueryField<SubscriptionQuery>[]>(() => [
+  { key: 'keyword', label: '租户', placeholder: '请输入租户名称或编码' },
+  { key: 'planId', label: '套餐', type: 'select', options: planOptions.value },
+  { key: 'status', label: '订阅状态', type: 'select', options: subscriptionStatusOptions },
+])
 
 const formatDate = (value?: string | null) => {
   return value ? dayjs(value).format('YYYY-MM-DD') : '-'
@@ -41,15 +57,6 @@ const formatDateRange = (row: TenantSubscription) => {
 
 const formatLimit = (value?: number | null, unit = '') => {
   return value === null || value === undefined ? '不限' : `${value}${unit}`
-}
-
-const getStatusMeta = (status: SubscriptionStatus) => {
-  const statusMap: Record<SubscriptionStatus, { label: string; type: 'success' | 'error' | 'default' }> = {
-    ACTIVE: { label: '有效', type: 'success' },
-    EXPIRED: { label: '已过期', type: 'error' },
-    CANCELED: { label: '已取消', type: 'default' },
-  }
-  return statusMap[status] || { label: status, type: 'default' }
 }
 
 const canCancelSubscription = (row: TenantSubscription) => {
@@ -72,7 +79,7 @@ const createColumns = (): DataTableColumns<TenantSubscription> => autoFitTableCo
     title: '订阅状态',
     key: 'status',
     render: (row) => {
-      const meta = getStatusMeta(row.status)
+      const meta = getSubscriptionStatusMeta(row.status)!
       return h(NTag, { type: meta.type, bordered: false }, { default: () => meta.label })
     },
   },
@@ -81,21 +88,21 @@ const createColumns = (): DataTableColumns<TenantSubscription> => autoFitTableCo
     key: 'subscriptionRange',
     render: (row) => formatDateRange(row),
   },
-  {
+  createDefaultHiddenColumn({
     title: '用户上限',
     key: 'userLimit',
     render: (row) => formatLimit(row.plan?.userLimit, '人'),
-  },
-  {
+  }),
+  createDefaultHiddenColumn({
     title: '存储上限',
     key: 'storageLimit',
     render: (row) => formatLimit(row.plan?.storageLimitMb, 'MB'),
-  },
-  {
+  }),
+  createDefaultHiddenColumn({
     title: '更新时间',
     key: 'updatedAt',
     render: (row) => formatDateTime(row.updatedAt),
-  },
+  }),
   createActionColumn<TenantSubscription>({
     title: '操作',
     key: 'actions',
@@ -114,11 +121,22 @@ const createColumns = (): DataTableColumns<TenantSubscription> => autoFitTableCo
 ])
 
 const columns = createColumns()
-const table = useTable<TenantSubscription, Record<string, never>>({
+const table = useTable<TenantSubscription, SubscriptionQuery>({
   key: 'platform-subscriptions',
   mode: 'list',
-  initialQuery: {},
-  fetch: () => getPlatformSubscriptions(),
+  initialQuery: { keyword: '' },
+  fetch: async (query) => {
+    const rows = await getPlatformSubscriptions()
+    planOptions.value = Array.from(new Map(rows
+      .filter(row => row.plan)
+      .map(row => [row.plan!.id, { label: `${row.plan!.name}（${row.plan!.code}）`, value: row.plan!.id }])).values())
+    const keyword = query.keyword?.trim().toLocaleLowerCase()
+    return rows.filter(row => (
+      (!keyword || [row.tenant?.name, row.tenant?.code].some(value => value?.toLocaleLowerCase().includes(keyword)))
+      && (query.planId === undefined || row.planId === query.planId)
+      && (query.status === undefined || row.status === query.status)
+    ))
+  },
   columns,
   rowKey: 'id',
   onError: () => message.error('获取订阅数据失败'),

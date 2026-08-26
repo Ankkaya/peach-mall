@@ -32,6 +32,7 @@ export interface TableQueryField<Q extends Record<string, unknown>> {
     disabled?: boolean
   }>
   disabled?: boolean
+  advanced?: boolean
 }
 
 export interface TableHookResult<T, Q extends Record<string, unknown>> {
@@ -41,7 +42,7 @@ export interface TableHookResult<T, Q extends Record<string, unknown>> {
   loading: Ref<boolean>
   error: Ref<unknown>
   columns: ComputedRef<DataTableColumns<T>>
-  columnOptions: ComputedRef<Array<{ key: string; title: string; disabled: boolean }>>
+  columnOptions: ComputedRef<Array<{ key: string; title: string; disabled: boolean; defaultHidden: boolean }>>
   checkedColumnKeys: WritableComputedRef<string[]>
   tableScrollX: ComputedRef<number>
   selectedRowKeys: Ref<DataTableRowKey[]>
@@ -67,7 +68,7 @@ export interface DataTableController<T, Q extends Record<string, unknown>> {
   loading: boolean
   error: unknown
   columns: DataTableColumns<T>
-  columnOptions: Array<{ key: string; title: string; disabled: boolean }>
+  columnOptions: Array<{ key: string; title: string; disabled: boolean; defaultHidden: boolean }>
   checkedColumnKeys: string[]
   tableScrollX: number
   selectedRowKeys: DataTableRowKey[]

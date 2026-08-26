@@ -4,6 +4,7 @@ export interface TableColumnSettingOption {
   key: string
   title: string
   disabled: boolean
+  defaultHidden: boolean
 }
 
 export type TableColumnVisibility = Record<string, boolean>
@@ -16,6 +17,7 @@ type ColumnLike = {
   title?: unknown
   fixed?: unknown
   type?: unknown
+  defaultHidden?: unknown
 }
 
 function getColumnKey(column: ColumnLike): string | null {
@@ -57,6 +59,7 @@ export function getColumnSettingOptions<T>(
         key,
         title: getColumnTitle(currentColumn, key),
         disabled: isLockedColumn(currentColumn, key, lockedKeys),
+        defaultHidden: currentColumn.defaultHidden === true,
       }
     })
     .filter((option): option is TableColumnSettingOption => Boolean(option))
@@ -66,7 +69,7 @@ export function createDefaultColumnVisibility(
   options: TableColumnSettingOption[],
 ): TableColumnVisibility {
   return options.reduce<TableColumnVisibility>((result, option) => {
-    result[option.key] = true
+    result[option.key] = option.disabled || !option.defaultHidden
     return result
   }, {})
 }

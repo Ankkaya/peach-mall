@@ -140,6 +140,9 @@ describe('PlatformPrismaService', () => {
       data: {
         action: PlatformOperationAction.OTHER,
         module: 'tenant-bypass',
+        semanticAction: 'TENANT_BYPASS',
+        source: 'SaasTenantsService.findAll',
+        targetType: 'Tenant',
         targetId: 'correlation-1',
         description: 'SaasTenantsService.findAll: List tenants',
         requestBody: JSON.stringify({

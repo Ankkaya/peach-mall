@@ -37,6 +37,12 @@ export function createIndexColumn<T>(getStartIndex: () => number = () => 0): Dat
   }
 }
 
+export function createDefaultHiddenColumn<T>(
+  column: DataTableBaseColumn<T>,
+): DataTableBaseColumn<T> {
+  return { ...column, defaultHidden: true } as DataTableBaseColumn<T>
+}
+
 function isActionColumn<T>(column: TableColumn<T>) {
   const currentColumn = column as {
     type?: unknown
@@ -84,12 +90,13 @@ export function normalizeTableHeaderAlign<T>(columns: DataTableColumns<T>): Data
       type?: unknown
       children?: DataTableColumns<T>
       title?: unknown
+      titleAlign?: DataTableBaseColumn<T>['titleAlign']
     }
 
     if (Array.isArray(currentColumn.children)) {
       return {
         ...column,
-        titleAlign: 'left',
+        titleAlign: currentColumn.titleAlign ?? 'left',
         children: normalizeTableHeaderAlign(currentColumn.children),
       } as TableColumn<T>
     }
@@ -100,7 +107,7 @@ export function normalizeTableHeaderAlign<T>(columns: DataTableColumns<T>): Data
 
     return {
       ...column,
-      titleAlign: 'left',
+      titleAlign: currentColumn.titleAlign ?? 'left',
     } as TableColumn<T>
   })
 }

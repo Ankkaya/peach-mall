@@ -37,7 +37,7 @@ function handleEnter(event: KeyboardEvent) {
       grid-column: 4;
 
       .n-form-item-blank {
-        @apply justify-end;
+        @apply items-center justify-end;
       }
     }
   }

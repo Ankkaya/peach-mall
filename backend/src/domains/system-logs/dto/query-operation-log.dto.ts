@@ -1,4 +1,4 @@
-import { IsOptional, IsInt, IsString, IsEnum, MaxLength, Max, Min } from 'class-validator';
+import { IsOptional, IsInt, IsString, IsEnum, IsBoolean, MaxLength, Max, Min } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { LogAction } from '@prisma/client';
 import { PagedTimeRangeDto } from '@/common/dto/paged-time-range.dto';
@@ -35,6 +35,15 @@ export class QueryOperationLogDto extends PagedTimeRangeDto {
   @IsOptional()
   @IsEnum(LogAction)
   action?: LogAction;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    return value;
+  })
+  @IsBoolean()
+  success?: boolean;
 
   @IsOptional()
   @IsString()

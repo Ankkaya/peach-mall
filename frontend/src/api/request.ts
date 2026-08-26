@@ -90,7 +90,9 @@ function attachTenantHeader(config: InternalAxiosRequestConfig) {
   }
   const tenantId = getTenantId()
   if (tenantId) {
-    config.headers.tenant_id = tenantId
+    // Nginx drops request headers containing underscores by default.
+    // The backend accepts this proxy-safe fallback header.
+    config.headers['x-tenant-id'] = tenantId
   }
   return config
 }

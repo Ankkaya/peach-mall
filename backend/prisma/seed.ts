@@ -211,7 +211,6 @@ async function main() {
     { key: 'roles', name: '角色管理', path: '/system/roles', icon: 'material-symbols:groups-outline', component: 'views/system/roles/index', permission: 'system:role:view', order: 2 },
     { key: 'menus', name: '菜单管理', path: '/system/menus', icon: 'material-symbols:menu', component: 'views/system/menus/index', permission: 'system:menu:view', order: 3 },
     { key: 'settings', name: '系统配置', path: '/system/settings', icon: 'material-symbols:tune', component: 'views/system/settings/index', permission: 'system:setting:view', order: 4 },
-    { key: 'logs', name: '操作日志', path: '/system/logs', icon: 'material-symbols:history-rounded', component: 'views/system/logs/index', permission: 'system:log:view', order: 5 },
     { key: 'upload-records', name: '上传记录', path: '/system/upload-records', icon: 'mdi:cloud-upload-outline', component: 'views/system/upload-records/index', permission: 'system:upload-record:view', order: 6 },
     { key: 'dictionaries', name: '字典管理', path: '/system/dictionaries', icon: 'material-symbols:format-list-bulleted', component: 'views/system/dictionaries/index', permission: 'system:dictionary:view', order: 7 },
   ];
@@ -226,6 +225,51 @@ async function main() {
     menuIdByKey.set(key, menu.id);
   }
 
+  const logSecurityMenu = await prisma.systemMenu.upsert({
+    where: { code: 'permission:system:log:view' },
+    update: {
+      name: '日志与安全',
+      path: '/system/logs',
+      icon: 'material-symbols:history-rounded',
+      component: 'views/system/logs/index',
+      redirect: null,
+      permission: 'system:log:view',
+      parentId: systemMenu.id,
+      order: 5,
+      hidden: false,
+      type: 'menu',
+      isEnabled: true,
+      defaultGranted: true,
+      deletedAt: null,
+    },
+    create: {
+      code: 'permission:system:log:view',
+      name: '日志与安全',
+      path: '/system/logs',
+      icon: 'material-symbols:history-rounded',
+      component: 'views/system/logs/index',
+      permission: 'system:log:view',
+      parentId: systemMenu.id,
+      order: 5,
+      type: 'menu',
+    },
+  });
+  menuIdByKey.set('logs', logSecurityMenu.id);
+
+  const logMenuItems = [
+    { key: 'audit-logs', name: '操作审计', path: '/system/logs/operations', icon: 'material-symbols:fact-check-outline', component: 'views/system/logs/operations', permission: 'system:audit:view', order: 1 },
+    { key: 'login-logs', name: '登录安全', path: '/system/logs/logins', icon: 'material-symbols:shield-lock-outline', component: 'views/system/logs/logins', permission: 'system:login-log:view', order: 2 },
+  ];
+  for (const item of logMenuItems) {
+    const { key, ...data } = item;
+    const menu = await prisma.systemMenu.upsert({
+      where: { code: `permission:${item.permission}` },
+      update: { ...data, parentId: logSecurityMenu.id, hidden: false, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${item.permission}`, ...data, parentId: logSecurityMenu.id, type: 'menu' },
+    });
+    menuIdByKey.set(key, menu.id);
+  }
+
   const permissionItems = [
     ['users', '新增用户', 'system:user:create'], ['users', '编辑用户', 'system:user:update'], ['users', '删除用户', 'system:user:delete'],
     ['users', '分配用户角色', 'system:user:assign-roles'], ['users', '导出用户', 'system:user:export'], ['users', '批量删除用户', 'system:user:batch-delete'],
@@ -235,8 +279,8 @@ async function main() {
     ['menus', '导出菜单', 'system:menu:export'], ['menus', '批量删除菜单', 'system:menu:batch-delete'],
     ['settings', '更新系统配置', 'system:setting:update'],
     ['logs', '可观测性概览', 'system:observability:overview'],
-    ['logs', '查看操作审计', 'system:audit:view'], ['logs', '导出操作审计', 'system:audit:export'],
-    ['logs', '查看登录日志', 'system:login-log:view'], ['logs', '导出登录日志', 'system:login-log:export'],
+    ['audit-logs', '导出操作审计', 'system:audit:export'],
+    ['login-logs', '导出登录日志', 'system:login-log:export'],
     ['logs', '查看访问日志', 'system:access-log:view'],
     ['logs', '查看异常日志', 'system:error-log:view'], ['logs', '处理异常日志', 'system:error-log:process'],
     ['logs', '查看任务日志', 'system:job-log:view'],
@@ -265,7 +309,7 @@ async function main() {
     skipDuplicates: true,
   });
 
-  console.log('✅ 基础菜单创建完成: 系统管理 + 7 个子菜单 + 按钮权限');
+  console.log('✅ 基础菜单创建完成: 系统管理 + 日志与安全子目录及按钮权限');
 
   const commonStatusType = await prisma.dictionaryType.upsert({
     where: { tenantId_code: { tenantId: defaultTenant.id, code: 'common_status' } },

@@ -53,6 +53,56 @@ describe('PlatformLogsService', () => {
     }));
   });
 
+  it('uses fuzzy module matching and result filters for platform audits', async () => {
+    const prisma = {
+      platformOperationLog: delegate(), platformLoginLog: delegate(), alertEvent: delegate(),
+      apiErrorLog: delegate(), frontendErrorLog: delegate(),
+    } as any;
+    const service = new PlatformLogsService(prisma, new SensitiveDataSanitizer());
+
+    await service.findOperationLogs({ ...RANGE, module: 'tenant', success: false });
+
+    expect(prisma.platformOperationLog.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        module: { contains: 'tenant', mode: 'insensitive' },
+        success: false,
+      }),
+    }));
+  });
+
+  it.each([
+    ['saas-tenants', ['saas-tenants', 'tenant']],
+    ['system-menus', ['system-menus', 'saas-menus']],
+  ])('includes legacy module codes when filtering %s', async (module, aliases) => {
+    const prisma = {
+      platformOperationLog: delegate(), platformLoginLog: delegate(), alertEvent: delegate(),
+      apiErrorLog: delegate(), frontendErrorLog: delegate(),
+    } as any;
+    const service = new PlatformLogsService(prisma, new SensitiveDataSanitizer());
+
+    await service.findOperationLogs({ ...RANGE, module });
+
+    expect(prisma.platformOperationLog.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        module: { in: aliases, mode: 'insensitive' },
+      }),
+    }));
+  });
+
+  it('filters platform login logs by a known reason code', async () => {
+    const prisma = {
+      platformOperationLog: delegate(), platformLoginLog: delegate(), alertEvent: delegate(),
+      apiErrorLog: delegate(), frontendErrorLog: delegate(),
+    } as any;
+    const service = new PlatformLogsService(prisma, new SensitiveDataSanitizer());
+
+    await service.findLoginLogs({ ...RANGE, reasonCode: 'LOGIN_SUCCESS' });
+
+    expect(prisma.platformLoginLog.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ reasonCode: 'LOGIN_SUCCESS' }),
+    }));
+  });
+
   it('merges backend and frontend platform errors without exposing tenant errors', async () => {
     const backend = {
       id: 2,

@@ -69,7 +69,7 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   error?: unknown
   columns?: DataTableColumns<T>
-  columnOptions?: Array<{ key: string; title: string; disabled: boolean }>
+  columnOptions?: Array<{ key: string; title: string; disabled: boolean; defaultHidden: boolean }>
   checkedColumnKeys?: string[]
   tableScrollX?: number
   selectedRowKeys?: DataTableRowKey[]

@@ -23,6 +23,7 @@
       :set-checked-column-keys="setCheckedColumnKeys"
       :reset-column-settings="resetColumnSettings"
       :reload-after-delete="reloadAfterDelete"
+      :query-fields="queryFields"
       :show-create="!readOnly"
       create-label="新增菜单"
       :create-disabled="disabled"
@@ -30,13 +31,17 @@
       :export-permission="permissions.export"
       :batch-delete-permission="batchDeletePermission"
       :permission-checker="can"
-      :data-table-props="{ defaultExpandAll: true }"
+      :data-table-props="menuTableProps"
       @create="handleCreate(null)"
       @export="handleExport"
       @batch-delete="handleBatchDelete"
     >
       <template #toolbar-prefix>
-        <slot name="toolbar-prefix" />
+        <n-space>
+          <n-button text type="primary" @click="expandAll">展开全部</n-button>
+          <n-button text @click="collapseAll">收起全部</n-button>
+          <slot name="toolbar-prefix" />
+        </n-space>
       </template>
     </BaseTable>
 
@@ -149,8 +154,8 @@
 
 <script setup lang="ts">
 import { computed, h, reactive, ref, watch, type VNode } from 'vue'
-import type { DataTableColumns, FormInst, FormRules, TreeSelectOption } from 'naive-ui'
-import { NButton, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
+import type { DataTableColumns, DataTableRowKey, FormInst, FormRules, TreeSelectOption } from 'naive-ui'
+import { NButton, NSpace, NTag, NTooltip, useDialog, useMessage } from 'naive-ui'
 import AppIcon from '@/components/common/AppIcon.vue'
 import IconPicker from '@/components/common/IconPicker.vue'
 import BaseTable from '@/components/base/table/index.vue'
@@ -159,6 +164,7 @@ import SmartFormContainer from '@/components/common/SmartFormContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import { useThemeStore } from '@/store/modules/theme'
 import type { CreateMenuDto, Menu, UpdateMenuDto } from '@/types'
+import type { TableQueryField } from '@/types/table'
 import { exportExcel } from '@/utils/export'
 import { autoFitTableColumns, createActionColumn } from '@/utils/table'
 
@@ -199,6 +205,32 @@ const isEdit = ref(false)
 const currentIconUrl = ref('')
 const formRef = ref<FormInst>()
 const currentMenuId = ref<number>()
+
+interface MenuQuery {
+  [key: string]: unknown
+  keyword: string
+  type?: 'menu' | 'button' | 'iframe'
+  hidden?: boolean
+}
+
+const queryFields: TableQueryField<MenuQuery>[] = [
+  { key: 'keyword', label: '菜单', placeholder: '请输入名称、路由或权限标识' },
+  { key: 'type', label: '类型', type: 'select', options: [
+    { label: '菜单', value: 'menu' },
+    { label: '按钮', value: 'button' },
+    { label: '内嵌页面', value: 'iframe' },
+  ] },
+  { key: 'hidden', label: '显示状态', type: 'select', options: [
+    { label: '显示', value: false },
+    { label: '隐藏', value: true },
+  ] },
+]
+
+const expandedRowKeys = ref<DataTableRowKey[]>([])
+const menuTableProps = computed(() => ({
+  expandedRowKeys: expandedRowKeys.value,
+  'onUpdate:expandedRowKeys': (keys: DataTableRowKey[]) => { expandedRowKeys.value = keys },
+}))
 
 const form = reactive<CreateMenuDto>({
   code: '',
@@ -279,17 +311,17 @@ const createColumns = (): DataTableColumns<Menu> => {
       key: 'icon',
       render: (row) => {
         if (!row.icon) return '-'
-        return h('div', { class: 'flex items-center gap-2' }, [
-          h(AppIcon, {
+        return h(NTooltip, null, {
+          trigger: () => h(AppIcon, {
             icon: row.icon,
             iconUrl: row.iconUrl,
-            size: 16,
+            size: 18,
             alt: row.icon,
             color: menuIconColor.value,
             useMask: true,
           }),
-          h('span', row.icon),
-        ])
+          default: () => row.icon,
+        })
       },
     },
     {
@@ -297,17 +329,19 @@ const createColumns = (): DataTableColumns<Menu> => {
       key: 'permission',
       render: (row) => row.permission || '-',
     },
-    { title: '排序', key: 'order', align: 'center' },
+    { title: '排序', key: 'order', align: 'center', titleAlign: 'center' },
     {
       title: '类型',
       key: 'type',
       align: 'center',
+      titleAlign: 'center',
       render: (row) => h(NTag, { type: getTypeTagType(row.type) }, { default: () => getTypeLabel(row.type) }),
     },
     {
       title: '隐藏',
       key: 'hidden',
       align: 'center',
+      titleAlign: 'center',
       render: (row) => h(NTag, { type: row.hidden ? 'error' : 'success', size: 'small' }, { default: () => row.hidden ? '是' : '否' }),
     },
     createActionColumn<Menu>({
@@ -316,7 +350,7 @@ const createColumns = (): DataTableColumns<Menu> => {
       align: 'left',
       render: (row) => {
         const actions: VNode[] = []
-        if (!props.readOnly && props.can(props.permissions.create)) {
+        if (!props.readOnly && row.type !== 'button' && props.can(props.permissions.create)) {
           actions.push(h(NButton, {
             text: true,
             type: 'primary',
@@ -351,15 +385,44 @@ const {
   mode, query, data, loading, error, columns, columnOptions, checkedColumnKeys, tableScrollX,
   selectedRowKeys, pagination, rowKey, getData, getDataByPage, resetSearch, setPage, setPageSize,
   setQueryValue, setSelectedRowKeys, setCheckedColumnKeys, resetColumnSettings, reloadAfterDelete,
-} = useTable<Menu, Record<string, never>>({
+} = useTable<Menu, MenuQuery>({
   key: props.tableKey,
   mode: 'tree',
-  initialQuery: {},
-  fetch: async () => props.disabled ? [] : props.fetchMenus(),
+  initialQuery: { keyword: '' },
+  fetch: async (query) => props.disabled ? [] : filterMenuTree(await props.fetchMenus(), query),
   columns: baseColumns,
   rowKey: 'id',
   onError: error => message.error(getErrorMessage(error, '获取菜单列表失败')),
 })
+
+function filterMenuTree(list: Menu[], query: MenuQuery): Menu[] {
+  const keyword = query.keyword?.trim().toLocaleLowerCase()
+  return list.flatMap((menu) => {
+    const children = filterMenuTree(menu.children || [], query)
+    const keywordMatch = !keyword || [menu.name, menu.code, menu.path, menu.permission]
+      .some(value => value?.toLocaleLowerCase().includes(keyword))
+    const filterMatch = (query.type === undefined || menu.type === query.type)
+      && (query.hidden === undefined || menu.hidden === query.hidden)
+    if (!keywordMatch || !filterMatch) {
+      return children.length ? [{ ...menu, children }] : []
+    }
+    return [{ ...menu, children: children.length ? children : undefined }]
+  })
+}
+
+function collectExpandableKeys(list: Menu[]): DataTableRowKey[] {
+  return list.flatMap(menu => menu.children?.length
+    ? [menu.id, ...collectExpandableKeys(menu.children)]
+    : [])
+}
+
+function expandAll() {
+  expandedRowKeys.value = collectExpandableKeys(data.value)
+}
+
+function collapseAll() {
+  expandedRowKeys.value = []
+}
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error && typeof error === 'object') {

@@ -1,9 +1,5 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-layout transition-theme">
-    <div class="absolute top-4 right-4">
-      <ThemeSchemaSwitch :theme-scheme="themeStore.themeScheme" @switch="themeStore.toggleThemeScheme" />
-    </div>
-
     <div class="bg-container rounded-lg shadow-lg p-8 w-full max-w-md transition-theme">
       <h2 class="text-2xl font-bold text-center mb-8 text-base-text">SaaS Platform Console</h2>
       <n-form
@@ -47,14 +43,11 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { FormInst, FormRules } from 'naive-ui'
 import { useMessage } from 'naive-ui'
-import ThemeSchemaSwitch from '@/components/common/ThemeSchemaSwitch.vue'
 import { usePlatformAuthStore } from '@/store'
-import { useThemeStore } from '@/store/modules/theme'
 
 const router = useRouter()
 const route = useRoute()
 const platformAuthStore = usePlatformAuthStore()
-const themeStore = useThemeStore()
 const formRef = ref<FormInst>()
 const message = useMessage()
 

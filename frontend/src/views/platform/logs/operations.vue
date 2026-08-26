@@ -1,6 +1,5 @@
 <template>
   <PageContainer>
-    <PlatformLogNav />
     <n-alert v-if="table.error.value" type="error" class="mb-4">{{ errorMessage(table.error.value, '获取平台操作审计失败') }}</n-alert>
     <BaseTable
       :result="table"
@@ -18,22 +17,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref } from 'vue'
-import { NButton, NTag, useMessage, type DataTableColumns } from 'naive-ui'
+import { computed, h, onMounted, ref } from 'vue'
+import { NButton, NTag, NTooltip, useMessage, type DataTableColumns } from 'naive-ui'
 import BaseTable from '@/components/base/table/index.vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import { getPlatformOperation, getPlatformOperations, type PlatformOperationAction, type PlatformOperationLog } from '@/api/platform-logs'
+import { getPlatformAccounts } from '@/api/platform-accounts'
 import { useTable } from '@/composables/table/useTable'
 import { usePlatformAuthStore } from '@/store'
 import type { TableQueryField } from '@/types/table'
-import { createActionColumn, createIndexColumn } from '@/utils/table'
+import { createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
+import { auditModuleOptions, getAuditModuleLabel, getOperationActionLabel, getSemanticActionLabel, operationActionOptions } from '@/utils/platform-display'
 import { pickerRangeToUtc } from '@/utils/log-query'
 import CorrelationLinks from '@/views/system/logs/components/CorrelationLinks.vue'
 import JsonDiffViewer from '@/views/system/logs/components/JsonDiffViewer.vue'
 import LogDetailDrawer, { type LogDetailSection } from '@/views/system/logs/components/LogDetailDrawer.vue'
 import { createInitialTimeRange, errorMessage, formatLogDateTime, serializeLogFilters, timeRangeField, type LogTimeQuery } from '@/views/system/logs/log-page-utils'
 import PlatformAsyncLogExportModal, { type PlatformLogExportOption } from './components/PlatformAsyncLogExportModal.vue'
-import PlatformLogNav from './components/PlatformLogNav.vue'
 
 interface OperationQuery extends LogTimeQuery {
   userId?: number
@@ -42,6 +42,7 @@ interface OperationQuery extends LogTimeQuery {
   path: string
   statusCode?: number
   action?: PlatformOperationAction
+  success?: boolean
   requestId: string
   traceId: string
 }
@@ -54,28 +55,34 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref<string | null>(null)
 const detail = ref<PlatformOperationLog | null>(null)
-const queryFields: TableQueryField<OperationQuery>[] = [
+const platformAccountOptions = ref<Array<{ label: string; value: number }>>([])
+const queryFields = computed<TableQueryField<OperationQuery>[]>(() => [
   timeRangeField<OperationQuery>(),
-  { key: 'module', label: '模块' },
-  { key: 'method', label: '方法', type: 'select', options: ['POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({ label: value, value })) },
-  { key: 'path', label: '路径' },
-  { key: 'action', label: '动作', type: 'select', options: ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'OTHER'].map(value => ({ label: value, value })) },
-  { key: 'statusCode', label: '状态码', type: 'number' },
-  { key: 'userId', label: '平台用户 ID', type: 'number' },
-  { key: 'requestId', label: 'requestId' },
-  { key: 'traceId', label: 'traceId' },
-]
+  { key: 'userId', label: '平台用户', type: 'select', options: platformAccountOptions.value },
+  { key: 'module', label: '业务模块', type: 'select', options: auditModuleOptions },
+  { key: 'action', label: '动作', type: 'select', options: operationActionOptions },
+  { key: 'success', label: '结果', type: 'select', options: [
+    { label: '成功', value: true },
+    { label: '失败', value: false },
+  ] },
+  { key: 'method', label: '请求方法', type: 'select', advanced: true, options: ['POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({ label: value, value })) },
+  { key: 'path', label: '请求路径', advanced: true },
+  { key: 'statusCode', label: '状态码', type: 'number', advanced: true },
+  { key: 'requestId', label: '请求 ID', placeholder: '请输入 requestId', advanced: true },
+  { key: 'traceId', label: '链路 ID', placeholder: '请输入 traceId', advanced: true },
+])
 let table!: ReturnType<typeof useTable<PlatformOperationLog, OperationQuery>>
 const columns: DataTableColumns<PlatformOperationLog> = [
   createIndexColumn(() => (table.pagination.page - 1) * table.pagination.pageSize),
-  { title: '平台用户', key: 'username', width: 130, render: row => row.username || '-' },
-  { title: '模块', key: 'module', width: 140, render: row => row.module || '-' },
-  { title: '动作', key: 'action', width: 110, render: row => h(NTag, { size: 'small', type: row.success ? 'info' : 'error' }, { default: () => row.action }) },
-  { title: '语义动作', key: 'semanticAction', width: 170, ellipsis: { tooltip: true }, render: row => row.semanticAction || '-' },
-  { title: '目标', key: 'targetId', width: 150, ellipsis: { tooltip: true }, render: row => row.targetId || '-' },
-  { title: '路径', key: 'path', width: 220, ellipsis: { tooltip: true }, render: row => row.path || '-' },
-  { title: '状态码', key: 'statusCode', width: 90, render: row => row.statusCode ?? '-' },
-  { title: 'requestId', key: 'requestId', width: 180, ellipsis: { tooltip: true }, render: row => row.requestId || '-' },
+  { title: '平台用户', key: 'username', width: 130, render: row => row.username || '系统任务' },
+  { title: '模块', key: 'module', width: 150, render: row => h(NTooltip, null, { trigger: () => getAuditModuleLabel(row.module), default: () => row.module || 'SYSTEM' }) },
+  { title: '动作', key: 'action', width: 100, render: row => h(NTag, { size: 'small', type: row.success ? 'info' : 'error' }, { default: () => getOperationActionLabel(row.action) }) },
+  { title: '语义动作', key: 'semanticAction', width: 180, ellipsis: { tooltip: true }, render: row => getSemanticActionLabel(row.semanticAction) },
+  { title: '目标', key: 'targetId', width: 180, ellipsis: { tooltip: true }, render: row => [row.targetType, row.targetId].filter(Boolean).join(' / ') || '-' },
+  { title: '说明', key: 'description', minWidth: 220, ellipsis: { tooltip: true }, render: row => row.description || '-' },
+  createDefaultHiddenColumn({ title: '请求路径', key: 'path', width: 220, ellipsis: { tooltip: true }, render: row => row.path || '-' }),
+  createDefaultHiddenColumn({ title: '状态码', key: 'statusCode', width: 90, render: row => row.statusCode ?? '-' }),
+  createDefaultHiddenColumn({ title: '请求 ID', key: 'requestId', width: 180, ellipsis: { tooltip: true }, render: row => row.requestId || '-' }),
   { title: '时间', key: 'createdAt', width: 180, render: row => formatLogDateTime(row.createdAt) },
   createActionColumn({ title: '操作', key: 'actions', render: row => h(NButton, { text: true, type: 'primary', onClick: () => void openDetail(row.id) }, { default: () => '详情' }) }, 1),
 ]
@@ -88,6 +95,17 @@ table = useTable({
   serializeQuery: serializeLogFilters,
   fetch: getPlatformOperations,
   onError: error => message.error(errorMessage(error, '获取平台操作审计失败')),
+})
+
+onMounted(async () => {
+  try {
+    platformAccountOptions.value = (await getPlatformAccounts()).map(account => ({
+      label: `${account.name || account.username}（${account.username}）`,
+      value: account.id,
+    }))
+  } catch {
+    platformAccountOptions.value = []
+  }
 })
 const detailRange = computed(() => pickerRangeToUtc(table.query.value.timeRange))
 const detailSections = computed<LogDetailSection[]>(() => detail.value ? [

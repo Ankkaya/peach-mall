@@ -1,10 +1,5 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-layout transition-theme">
-    <!-- 主题切换按钮 -->
-    <div class="absolute top-4 right-4">
-      <ThemeSchemaSwitch :theme-scheme="themeStore.themeScheme" @switch="themeStore.toggleThemeScheme" />
-    </div>
-    
     <div class="bg-container rounded-lg shadow-lg p-8 w-full max-w-md transition-theme">
       <h2 class="text-2xl font-bold text-center mb-8 text-base-text">Docker Demo Admin</h2>
       <n-form
@@ -50,17 +45,14 @@
 import { onMounted, ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/store'
-import { useThemeStore } from '@/store/modules/theme'
 import type { FormInst, FormRules } from 'naive-ui'
 import { useMessage } from 'naive-ui'
-import ThemeSchemaSwitch from '@/components/common/ThemeSchemaSwitch.vue'
 import { getTenantCode, setTenantCode } from '@/utils/tenant'
 import { getDeploymentConfig } from '@/api/auth'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
-const themeStore = useThemeStore()
 const formRef = ref<FormInst>()
 const message = useMessage()
 const tenantSelectionEnabled = ref(true)

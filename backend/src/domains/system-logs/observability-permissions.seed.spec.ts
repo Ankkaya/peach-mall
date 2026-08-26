@@ -37,4 +37,13 @@ describe('observability permission seed', () => {
     expect(new Set(TENANT_PERMISSIONS).size).toBe(TENANT_PERMISSIONS.length);
     expect(new Set(PLATFORM_PERMISSIONS).size).toBe(PLATFORM_PERMISSIONS.length);
   });
+
+  it('nests tenant log navigation under system management', () => {
+    expect(source).toContain("name: '日志与安全'");
+    expect(source).toMatch(/const logSecurityMenu[\s\S]+?parentId: systemMenu\.id,[\s\S]+?order: 5/);
+    expect(source).toContain("{ key: 'audit-logs', name: '操作审计', path: '/system/logs/operations'");
+    expect(source).toContain("{ key: 'login-logs', name: '登录安全', path: '/system/logs/logins'");
+    expect(source).toContain("['audit-logs', '导出操作审计', 'system:audit:export']");
+    expect(source).toContain("['login-logs', '导出登录日志', 'system:login-log:export']");
+  });
 });

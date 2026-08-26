@@ -158,6 +158,7 @@ export interface PlatformOperationLogQuery extends PlatformPagedLogQuery {
   path?: string
   statusCode?: number
   action?: PlatformOperationAction
+  success?: boolean
   requestId?: string
   traceId?: string
 }
@@ -166,6 +167,7 @@ export interface PlatformLoginLogQuery extends PlatformPagedLogQuery {
   userId?: number
   type?: PlatformLoginType
   success?: boolean
+  reasonCode?: string
   requestId?: string
   traceId?: string
 }
