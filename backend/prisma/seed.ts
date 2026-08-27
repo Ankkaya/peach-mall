@@ -202,8 +202,8 @@ async function main() {
   // 3. 创建平台全局菜单目录，并为默认租户开通全部功能
   const systemMenu = await prisma.systemMenu.upsert({
     where: { code: 'path:/system' },
-    update: { name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 1, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-    create: { code: 'path:/system', name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 1, type: 'menu' },
+    update: { name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 5, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/system', name: '系统管理', path: '/system', icon: 'material-symbols:settings-outline', order: 5, type: 'menu' },
   });
 
   const menuItems = [
@@ -258,72 +258,72 @@ async function main() {
 
   const catalogMenu = await prisma.systemMenu.upsert({
     where: { code: 'path:/catalog' },
-    update: { name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 2, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-    create: { code: 'path:/catalog', name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 2, type: 'menu' },
+    update: { name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 1, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/catalog', name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 1, type: 'menu' },
   });
   const catalogMenuItems = [
-    ['products', '商品管理', '/catalog/products', 'product:read', 1],
-    ['units', '计量单位', '/catalog/units', 'unit:read', 2],
-    ['categories', '商品分类', '/catalog/categories', 'category:read', 3],
-    ['brands', '品牌管理', '/catalog/brands', 'brand:read', 4],
-    ['warehouses', '仓库管理', '/catalog/warehouses', 'warehouse:read', 5],
-    ['suppliers', '供应商', '/catalog/suppliers', 'supplier:read', 6],
-    ['customers', '商城客户', '/catalog/customers', 'customer:read', 7],
-    ['banners', '商城轮播', '/catalog/banners', 'banner:read', 8],
-    ['hot-searches', '热门搜索', '/catalog/hot-searches', 'mall-hot-search:read', 9],
+    ['products', '商品管理', '/catalog/products', 'material-symbols:inventory-2-outline', 'product:read', 1],
+    ['units', '计量单位', '/catalog/units', 'material-symbols:straighten', 'unit:read', 2],
+    ['categories', '商品分类', '/catalog/categories', 'material-symbols:category', 'category:read', 3],
+    ['brands', '品牌管理', '/catalog/brands', 'material-symbols:branding-watermark', 'brand:read', 4],
+    ['warehouses', '仓库管理', '/catalog/warehouses', 'material-symbols:warehouse-outline', 'warehouse:read', 5],
+    ['suppliers', '供应商', '/catalog/suppliers', 'material-symbols:local-shipping', 'supplier:read', 6],
+    ['customers', '商城客户', '/catalog/customers', 'material-symbols:groups-outline', 'customer:read', 7],
+    ['banners', '商城轮播', '/catalog/banners', 'material-symbols:ad', 'banner:read', 8],
+    ['hot-searches', '热门搜索', '/catalog/hot-searches', 'material-symbols:local-fire-department', 'mall-hot-search:read', 9],
   ] as const;
-  for (const [key, name, path, permission, order] of catalogMenuItems) {
+  for (const [key, name, path, icon, permission, order] of catalogMenuItems) {
     const menu = await prisma.systemMenu.upsert({
       where: { code: `permission:${permission}` },
-      update: { name, path, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-      create: { code: `permission:${permission}`, name, path, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu' },
+      update: { name, path, icon, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, path, icon, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu' },
     });
     menuIdByKey.set(key, menu.id);
   }
   const supplyMenu = await prisma.systemMenu.upsert({
     where: { code: 'path:/supply' },
-    update: { name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 3, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-    create: { code: 'path:/supply', name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 3, type: 'menu' },
+    update: { name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 2, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/supply', name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 2, type: 'menu' },
   });
   const supplyMenuItems = [
-    ['inventories', '库存余额', '/supply/inventories', 'inventory:read', 1],
-    ['inventory-logs', '库存流水', '/supply/inventory-logs', 'inventory:read', 2],
-    ['purchases', '采购单', '/supply/purchases', 'purchase:read', 3],
-    ['purchase-receipts', '采购入库', '/supply/purchase-receipts', 'purchase-receipt:read', 4],
-    ['purchase-returns', '采购退货', '/supply/purchase-returns', 'purchase-return:read', 5],
-    ['transfers', '库存调拨', '/supply/transfers', 'transfer:read', 6],
-    ['adjustments', '库存盘点', '/supply/adjustments', 'adjustment:read', 7],
+    ['inventories', '库存余额', '/supply/inventories', 'material-symbols:inventory', 'inventory:read', 1],
+    ['inventory-logs', '库存流水', '/supply/inventory-logs', 'material-symbols:history', 'inventory:read', 2],
+    ['purchases', '采购单', '/supply/purchases', 'material-symbols:shopping-cart', 'purchase:read', 3],
+    ['purchase-receipts', '采购入库', '/supply/purchase-receipts', 'material-symbols:move-to-inbox', 'purchase-receipt:read', 4],
+    ['purchase-returns', '采购退货', '/supply/purchase-returns', 'material-symbols:assignment-return', 'purchase-return:read', 5],
+    ['transfers', '库存调拨', '/supply/transfers', 'material-symbols:sync-alt', 'transfer:read', 6],
+    ['adjustments', '库存盘点', '/supply/adjustments', 'material-symbols:fact-check-outline', 'adjustment:read', 7],
   ] as const;
-  for (const [key, name, path, permission, order] of supplyMenuItems) {
+  for (const [key, name, path, icon, permission, order] of supplyMenuItems) {
     const code = key === 'inventory-logs' ? `path:${path}` : `permission:${permission}`;
     const menu = await prisma.systemMenu.upsert({
       where: { code },
-      update: { name, path, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-      create: { code, name, path, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu' },
+      update: { name, path, icon, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code, name, path, icon, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu' },
     });
     menuIdByKey.set(key, menu.id);
   }
 
   const salesMenu = await prisma.systemMenu.upsert({
     where: { code: 'path:/sales' },
-    update: { name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 4, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-    create: { code: 'path:/sales', name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 4, type: 'menu' },
+    update: { name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 3, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/sales', name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 3, type: 'menu' },
   });
   const salesMenuItems = [
-    ['orders', '销售订单', '/sales/orders', 'order:read', 1],
-    ['shipments', '发货管理', '/sales/shipments', 'shipment:read', 2],
-    ['sale-returns', '销售退货', '/sales/sale-returns', 'sale-return:read', 3],
-    ['payments', '支付记录', '/sales/payments', 'payment:read', 4],
-    ['payment-refunds', '退款记录', '/sales/payment-refunds', 'payment-refund:read', 5],
-    ['print-templates', '打印模板', '/sales/print-templates', 'print-template:read', 6],
-    ['printers', '打印机', '/sales/printers', 'printer:read', 7],
-    ['printer-configs', '打印配置', '/sales/printer-configs', 'printer-config:read', 8],
+    ['orders', '销售订单', '/sales/orders', 'material-symbols:receipt-long', 'order:read', 1],
+    ['shipments', '发货管理', '/sales/shipments', 'material-symbols:local-shipping', 'shipment:read', 2],
+    ['sale-returns', '销售退货', '/sales/sale-returns', 'material-symbols:assignment-return', 'sale-return:read', 3],
+    ['payments', '支付记录', '/sales/payments', 'material-symbols:payments', 'payment:read', 4],
+    ['payment-refunds', '退款记录', '/sales/payment-refunds', 'material-symbols:currency-exchange', 'payment-refund:read', 5],
+    ['print-templates', '打印模板', '/sales/print-templates', 'material-symbols:description', 'print-template:read', 6],
+    ['printers', '打印机', '/sales/printers', 'material-symbols:print', 'printer:read', 7],
+    ['printer-configs', '打印配置', '/sales/printer-configs', 'material-symbols:print-connect', 'printer-config:read', 8],
   ] as const;
-  for (const [key, name, path, permission, order] of salesMenuItems) {
+  for (const [key, name, path, icon, permission, order] of salesMenuItems) {
     const menu = await prisma.systemMenu.upsert({
       where: { code: `permission:${permission}` },
-      update: { name, path, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-      create: { code: `permission:${permission}`, name, path, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu' },
+      update: { name, path, icon, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, path, icon, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu' },
     });
     menuIdByKey.set(key, menu.id);
   }
@@ -578,23 +578,23 @@ async function main() {
 
   const mallMenu = await prisma.systemMenu.upsert({
     where: { code: 'path:/mall-admin' },
-    update: { name: '商城营销', path: '/mall-admin', icon: 'material-symbols:local-offer', order: 5, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-    create: { code: 'path:/mall-admin', name: '商城营销', path: '/mall-admin', icon: 'material-symbols:local-offer', order: 5, type: 'menu' },
+    update: { name: '商城营销', path: '/mall-admin', icon: 'material-symbols:campaign', order: 4, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/mall-admin', name: '商城营销', path: '/mall-admin', icon: 'material-symbols:campaign', order: 4, type: 'menu' },
   });
-  for (const [key, name, permission, order, code] of [
-    ['coupons', '优惠券', 'coupon:read', 1, 'permission:coupon:read'],
-    ['coupon-exchange-codes', '优惠券兑换码', 'coupon:read', 2, 'path:/mall-admin/coupon-exchange-codes'],
-    ['coupon-receives', '领券记录', 'coupon:read', 3, 'path:/mall-admin/coupon-receives'],
-    ['balance-accounts', '客户余额', 'balance:read', 4, 'permission:balance:read'],
-    ['recharge-packages', '充值套餐', 'recharge-package:read', 5, 'permission:recharge-package:read'],
-    ['recharge-activities', '充值活动', 'recharge-activity:read', 6, 'permission:recharge-activity:read'],
-    ['recharge-orders', '充值订单', 'balance:read', 7, 'path:/mall-admin/recharge-orders'],
-    ['reviews', '商品评价', 'review:read', 8, 'permission:review:read'],
+  for (const [key, name, icon, permission, order, code] of [
+    ['coupons', '优惠券', 'material-symbols:confirmation-number-outline', 'coupon:read', 1, 'permission:coupon:read'],
+    ['coupon-exchange-codes', '优惠券兑换码', 'material-symbols:confirmation-number', 'coupon:read', 2, 'path:/mall-admin/coupon-exchange-codes'],
+    ['coupon-receives', '领券记录', 'material-symbols:redeem', 'coupon:read', 3, 'path:/mall-admin/coupon-receives'],
+    ['balance-accounts', '客户余额', 'material-symbols:account-balance-wallet', 'balance:read', 4, 'permission:balance:read'],
+    ['recharge-packages', '充值套餐', 'material-symbols:inventory', 'recharge-package:read', 5, 'permission:recharge-package:read'],
+    ['recharge-activities', '充值活动', 'material-symbols:campaign', 'recharge-activity:read', 6, 'permission:recharge-activity:read'],
+    ['recharge-orders', '充值订单', 'material-symbols:receipt-long', 'balance:read', 7, 'path:/mall-admin/recharge-orders'],
+    ['reviews', '商品评价', 'material-symbols:rate-review', 'review:read', 8, 'permission:review:read'],
   ] as const) {
     await prisma.systemMenu.upsert({
       where: { code },
-      update: { name, path: `/mall-admin/${key}`, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
-      create: { code, name, path: `/mall-admin/${key}`, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu' },
+      update: { name, path: `/mall-admin/${key}`, icon, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code, name, path: `/mall-admin/${key}`, icon, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu' },
     });
   }
 
