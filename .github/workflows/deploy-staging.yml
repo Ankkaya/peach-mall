@@ -37,6 +37,9 @@ jobs:
             git fetch origin
             git reset --hard "origin/$BRANCH"
 
+            # 应用密钥保存在部署机 .env；先验证必填项，再进行任何构建或迁移。
+            docker compose -f docker-compose.yaml -f docker-compose.staging.yaml config > /dev/null
+
             # 2. 构建镜像（测试环境配置）
             docker compose -f docker-compose.yaml -f docker-compose.staging.yaml build
 

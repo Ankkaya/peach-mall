@@ -1,0 +1,31 @@
+{
+  "name": "peach-mall-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "uni",
+    "build:weixin": "node scripts/build-weixin.mjs",
+    "generate:api": "openapi-typescript src/api/openapi.mall.json -o src/api/schema.d.ts",
+    "verify:api": "node scripts/verify-api-contract.mjs",
+    "type-check": "vue-tsc --noEmit",
+    "lint": "vue-tsc --noEmit",
+    "build:weixin:dry-run": "node scripts/build-weixin.mjs",
+    "build:weixin:compile": "uni build -p mp-weixin",
+    "upload:dry-run": "node scripts/upload-weixin-ci.mjs --dry-run"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-4080520251106001",
+    "@dcloudio/uni-components": "3.0.0-4080520251106001",
+    "@dcloudio/uni-mp-weixin": "3.0.0-4080520251106001",
+    "vue": "~3.4.38"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "^3.4.12",
+    "@dcloudio/vite-plugin-uni": "3.0.0-4080520251106001",
+    "@uni-helper/vite-plugin-uni-manifest": "^0.2.12",
+    "openapi-typescript": "7.10.1",
+    "typescript": "^5.9.3",
+    "vite": "^5.2.8",
+    "vue-tsc": "^2.0.29"
+  }
+}

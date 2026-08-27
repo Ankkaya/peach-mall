@@ -43,6 +43,7 @@ jobs:
           cache-dependency-path: |
             backend/pnpm-lock.yaml
             frontend/pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
 
       - name: Install backend dependencies
         working-directory: backend
@@ -52,9 +53,24 @@ jobs:
         working-directory: backend
         run: pnpm prisma:generate
 
+      - name: Verify migration contract and dry-run safety
+        run: pnpm test:migration
+
       - name: Build backend
         working-directory: backend
         run: pnpm build
+
+      - name: Verify generated Mall OpenAPI
+        working-directory: backend
+        run: |
+          pnpm openapi:mall
+          git diff --exit-code -- ../mobile/src/api/openapi.mall.json
+
+      - name: Verify generated management business OpenAPI
+        working-directory: backend
+        run: |
+          pnpm openapi:management
+          git diff --exit-code -- ../frontend/src/api/openapi.management.json
 
       - name: Run backend tests
         working-directory: backend
@@ -86,6 +102,9 @@ jobs:
       - name: Verify frontend observability mode, navigation, and Faro policy
         run: pnpm test:frontend:observability
 
+      - name: Verify mall administration routes, menus, and page actions
+        run: pnpm test:mall-admin-contract
+
       - name: Verify core and optional observability deployment contracts
         env:
           MINIO_ROOT_USER: ci-minio
@@ -101,3 +120,24 @@ jobs:
           VITE_OBSERVABILITY_MODE: basic
           VITE_FARO_ENABLED: "false"
         run: pnpm build
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify mobile contract and WeChat dry-runs
+        working-directory: mobile
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_TENANT_CODE: ci-shop
+          VITE_WECHAT_APP_ID: ci-wechat-app
+          WECHAT_UPLOAD_DRY_RUN: "true"
+        run: |
+          pnpm generate:api
+          git diff --exit-code -- src/api/schema.d.ts
+          pnpm verify:api
+          pnpm type-check
+          pnpm lint
+          CHOKIDAR_USEPOLLING=1 pnpm build:weixin:compile
+          pnpm build:weixin:dry-run
+          pnpm upload:dry-run

@@ -48,6 +48,9 @@ describe('TenantBootstrapService', () => {
       systemSetting: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
+      warehouse: {
+        create: jest.fn().mockResolvedValue({ id: 40, code: 'DEFAULT' }),
+      },
     };
     const prisma = {
       tenant: {
@@ -130,6 +133,13 @@ describe('TenantBootstrapService', () => {
           }),
         }),
       ]),
+    });
+    expect(tx.warehouse.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenantId: 2,
+        code: 'DEFAULT',
+        isDefault: true,
+      }),
     });
 
     hashSpy.mockRestore();

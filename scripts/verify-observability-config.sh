@@ -25,6 +25,7 @@ export MINIO_ROOT_PASSWORD=validation-minio-password-not-for-deployment
 export DB_PASSWORD=validation-database-password
 export DATABASE_URL=postgresql://postgres:validation-database-password@db:5432/platform_db?schema=public
 export FILE_BASE_URL=https://admin.example.com/api
+export FILE_PROXY_SIGNING_SECRET=validation-file-proxy-secret-at-least-32-chars
 export JWT_SECRET=validation-jwt-secret-at-least-32-characters
 export JWT_REFRESH_SECRET=validation-refresh-secret-at-least-32-characters
 export REDIS_PASSWORD=validation-redis-password
@@ -57,7 +58,7 @@ docker run --rm \
 docker run --rm \
   -v "$project_dir/observability/tempo/config.yaml:/etc/tempo/config.yaml:ro" \
   grafana/tempo:2.8.1 \
-  -config.file=/etc/tempo/config.yaml -config.verify
+  -config.file=/etc/tempo/config.yaml -config.verify=true
 
 docker run --rm \
   -v "$project_dir/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro" \

@@ -2,8 +2,10 @@ import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import * as Minio from 'minio';
 import { BufferedFile } from './dto/file.dto';
 import { Readable } from 'stream';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const OBSERVABILITY_OBJECT_KEY = /^(?:log-archives|log-exports)\/[A-Za-z0-9_.-]+\/(?:TENANT|PLATFORM|SYSTEM)\/(?:[1-9][0-9]*|platform|system)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+$/;
+const PUBLIC_PROXY_SIGNATURE = /^[A-Za-z0-9_-]{43}$/;
 
 @Injectable()
 export class MinioService implements OnModuleInit {
@@ -11,6 +13,7 @@ export class MinioService implements OnModuleInit {
   private minioClient: Minio.Client;
   private bucketName: string;
   private readonly fileBaseUrl: string;
+  private readonly fileProxySigningSecret: string;
   private readonly shouldSkipInitCheck: boolean;
 
   constructor() {
@@ -23,6 +26,7 @@ export class MinioService implements OnModuleInit {
     });
     this.bucketName = process.env.MINIO_BUCKET_NAME || 'docker-demo';
     this.fileBaseUrl = this.resolveFileBaseUrl();
+    this.fileProxySigningSecret = this.resolveFileProxySigningSecret();
     this.shouldSkipInitCheck =
       process.env.MINIO_SKIP_INIT === 'true' || process.env.NODE_ENV === 'test';
   }
@@ -296,6 +300,14 @@ export class MinioService implements OnModuleInit {
     return this.getProxyUrl(filename);
   }
 
+  verifyStoredFileProxySignature(filename: string, signature?: string): boolean {
+    if (!this.isPublicProxyObjectKey(filename) || !PUBLIC_PROXY_SIGNATURE.test(signature || '')) {
+      return false;
+    }
+    const expected = this.signProxyObjectKey(filename);
+    return timingSafeEqual(Buffer.from(expected), Buffer.from(signature!));
+  }
+
   async resolveStoredFileUrls(values?: Array<string | null> | null): Promise<string[]> {
     if (!values || values.length === 0) {
       return [];
@@ -335,8 +347,34 @@ export class MinioService implements OnModuleInit {
   }
 
   private getProxyUrl(filename: string): string {
-    const previewPath = `/api/files/preview?filename=${encodeURIComponent(filename)}`;
+    if (!this.isPublicProxyObjectKey(filename)) {
+      throw new Error('文件 object key 不允许通过公共代理访问');
+    }
+    const signature = this.signProxyObjectKey(filename);
+    const previewPath = `/api/files/preview?filename=${encodeURIComponent(filename)}&signature=${encodeURIComponent(signature)}`;
     return new URL(previewPath, this.fileBaseUrl).toString();
+  }
+
+  private signProxyObjectKey(filename: string): string {
+    return createHmac('sha256', this.fileProxySigningSecret)
+      .update(`file-proxy-v1\n${filename}`)
+      .digest('base64url');
+  }
+
+  private isPublicProxyObjectKey(filename: string): boolean {
+    if (
+      typeof filename !== 'string'
+      || !filename
+      || filename.startsWith('/')
+      || filename.includes('..')
+      || filename.includes('\\')
+      || filename.includes('//')
+      || /[\u0000-\u001f\u007f]/.test(filename)
+    ) {
+      return false;
+    }
+    return /^tenants\/[1-9][0-9]*\/.+/.test(filename)
+      || /^icons\/(?:default|white)\/[a-z0-9-]+\/[a-z0-9-]+\.svg$/i.test(filename);
   }
 
   private resolveFileBaseUrl(): string {
@@ -351,6 +389,19 @@ export class MinioService implements OnModuleInit {
     const host = process.env.APP_HOST || 'localhost';
     const port = process.env.PORT || '3001';
     return this.ensureTrailingSlash(`${protocol}://${host}:${port}`);
+  }
+
+  private resolveFileProxySigningSecret(): string {
+    const configured = String(
+      process.env.FILE_PROXY_SIGNING_SECRET || process.env.JWT_SECRET || '',
+    ).trim();
+    const requiresDeploymentSecret = ['production', 'staging'].includes(
+      String(process.env.NODE_ENV || '').toLowerCase(),
+    );
+    if (requiresDeploymentSecret && configured.length < 32) {
+      throw new Error('FILE_PROXY_SIGNING_SECRET 必须通过部署密钥注入且至少 32 个字符');
+    }
+    return configured || 'development-only-file-proxy-secret-change-me';
   }
 
   private ensureTrailingSlash(value: string): string {

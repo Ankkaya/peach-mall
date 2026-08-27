@@ -79,7 +79,7 @@ export class SystemSettingsService {
     const tenantId = this.prisma.requireTenantId();
     const value = dto.key === 'observability.grafana-links'
       ? this.validateGrafanaLinks(dto)
-      : dto.value;
+      : this.rejectPersistedProviderSecrets(dto.key, dto.value);
     const saved = await this.prisma.systemSetting.upsert({
       where: { tenantId_key: { tenantId, key: dto.key } },
       update: {
@@ -155,27 +155,62 @@ export class SystemSettingsService {
   async getMiniProgramAuthSetting(): Promise<MiniProgramAuthSetting> {
     const setting = await this.getRawByKey('mini-program.auth');
     const value = (setting?.value || {}) as Record<string, any>;
+    const tenantId = this.prisma.requireTenantId();
 
     return {
-      wechatAppId: String(value.wechatAppId ?? process.env.WECHAT_APP_ID ?? ''),
-      wechatAppSecret: String(value.wechatAppSecret ?? process.env.WECHAT_APP_SECRET ?? ''),
+      wechatAppId: this.firstNonEmpty(
+        value.wechatAppId,
+        process.env[`WECHAT_APP_ID_TENANT_${tenantId}`],
+        process.env.WECHAT_APP_ID,
+      ),
+      wechatAppSecret: this.firstNonEmpty(
+        process.env[`WECHAT_APP_SECRET_TENANT_${tenantId}`],
+        process.env.WECHAT_APP_SECRET,
+      ),
     };
   }
 
   async getWechatPaySetting(): Promise<WechatPaySetting> {
     const setting = await this.getRawByKey('wechat.pay');
     const value = (setting?.value || {}) as Record<string, any>;
+    const tenantId = this.prisma.requireTenantId();
+    const secret = (name: string) => this.firstNonEmpty(
+      process.env[`${name}_TENANT_${tenantId}`],
+      process.env[name],
+    );
 
     return {
-      mchId: String(value.mchId ?? DEFAULT_WECHAT_PAY_SETTING.mchId),
-      mchSerialNo: String(value.mchSerialNo ?? DEFAULT_WECHAT_PAY_SETTING.mchSerialNo),
-      apiV3Key: String(value.apiV3Key ?? DEFAULT_WECHAT_PAY_SETTING.apiV3Key),
-      notifyUrl: String(value.notifyUrl ?? DEFAULT_WECHAT_PAY_SETTING.notifyUrl),
-      refundNotifyUrl: String(value.refundNotifyUrl ?? DEFAULT_WECHAT_PAY_SETTING.refundNotifyUrl),
-      privateKey: String(value.privateKey ?? DEFAULT_WECHAT_PAY_SETTING.privateKey),
-      platformPublicKey: String(value.platformPublicKey ?? DEFAULT_WECHAT_PAY_SETTING.platformPublicKey),
-      platformCertPath: String(value.platformCertPath ?? DEFAULT_WECHAT_PAY_SETTING.platformCertPath),
+      mchId: this.firstNonEmpty(value.mchId, process.env[`WECHAT_PAY_MCH_ID_TENANT_${tenantId}`], process.env.WECHAT_PAY_MCH_ID, DEFAULT_WECHAT_PAY_SETTING.mchId),
+      mchSerialNo: this.firstNonEmpty(value.mchSerialNo, process.env[`WECHAT_PAY_MCH_SERIAL_NO_TENANT_${tenantId}`], process.env.WECHAT_PAY_MCH_SERIAL_NO, DEFAULT_WECHAT_PAY_SETTING.mchSerialNo),
+      apiV3Key: secret('WECHAT_PAY_API_V3_KEY'),
+      notifyUrl: this.firstNonEmpty(value.notifyUrl, process.env[`WECHAT_PAY_NOTIFY_URL_TENANT_${tenantId}`], process.env.WECHAT_PAY_NOTIFY_URL, DEFAULT_WECHAT_PAY_SETTING.notifyUrl),
+      refundNotifyUrl: this.firstNonEmpty(value.refundNotifyUrl, process.env[`WECHAT_PAY_REFUND_NOTIFY_URL_TENANT_${tenantId}`], process.env.WECHAT_PAY_REFUND_NOTIFY_URL, DEFAULT_WECHAT_PAY_SETTING.refundNotifyUrl),
+      privateKey: secret('WECHAT_PAY_PRIVATE_KEY'),
+      platformPublicKey: this.firstNonEmpty(value.platformPublicKey, process.env[`WECHAT_PAY_PLATFORM_PUBLIC_KEY_TENANT_${tenantId}`], process.env.WECHAT_PAY_PLATFORM_PUBLIC_KEY, DEFAULT_WECHAT_PAY_SETTING.platformPublicKey),
+      platformCertPath: this.firstNonEmpty(value.platformCertPath, process.env[`WECHAT_PAY_PLATFORM_CERT_PATH_TENANT_${tenantId}`], process.env.WECHAT_PAY_PLATFORM_CERT_PATH, DEFAULT_WECHAT_PAY_SETTING.platformCertPath),
     };
+  }
+
+  private rejectPersistedProviderSecrets(key: string, rawValue: Record<string, any>) {
+    const value = { ...rawValue };
+    const forbidden = key === 'mini-program.auth'
+      ? ['wechatAppSecret']
+      : key === 'wechat.pay'
+        ? ['apiV3Key', 'privateKey']
+        : [];
+    if (forbidden.some((field) => String(value[field] ?? '').trim())) {
+      throw new BadRequestException('微信密钥必须通过部署密钥环境变量注入，禁止保存到普通系统配置');
+    }
+    for (const field of forbidden) delete value[field];
+    return value;
+  }
+
+  private firstNonEmpty(...values: unknown[]): string {
+    for (const value of values) {
+      const normalized = String(value ?? '').trim();
+      if (normalized) return normalized;
+    }
+    return '';
   }
 }
 

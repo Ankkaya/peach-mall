@@ -26,30 +26,81 @@ model Tenant {
   deletedAt    DateTime?
   ownerUserId  Int?         @unique
 
-  users            User[]                   @relation("TenantUsers")
-  owner            User?                    @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
-  roles            Role[]
-  menus            Menu[]
-  menuGrants       TenantMenuGrant[]
-  roleMenuGrants   RoleMenuGrant[]
-  systemSettings   SystemSetting[]
-  dictionaryTypes  DictionaryType[]
-  dictionaryItems  DictionaryItem[]
-  operationLogs    OperationLog[]
-  loginLogs        LoginLog[]
-  uploadRecords    UploadRecord[]
-  apiAccessLogs    ApiAccessLog[]
-  apiErrorLogs     ApiErrorLog[]
-  frontendErrors   FrontendErrorLog[]
-  jobExecutions    JobExecutionLog[]
-  alertEvents      AlertEvent[]
-  auditOutbox      AuditOutbox[]
-  logDeadLetters   LogDeadLetter[]
-  logArchives      LogArchiveManifest[]
-  logRestoreStages LogArchiveRestoreStage[]
-  logExportFiles   LogExportFile[]
-  retentionRuns    LogRetentionRun[]
-  subscription     TenantSubscription?
+  users                     User[]                        @relation("TenantUsers")
+  owner                     User?                         @relation("TenantOwner", fields: [id, ownerUserId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction)
+  roles                     Role[]
+  menus                     Menu[]
+  menuGrants                TenantMenuGrant[]
+  roleMenuGrants            RoleMenuGrant[]
+  systemSettings            SystemSetting[]
+  dictionaryTypes           DictionaryType[]
+  dictionaryItems           DictionaryItem[]
+  operationLogs             OperationLog[]
+  loginLogs                 LoginLog[]
+  uploadRecords             UploadRecord[]
+  apiAccessLogs             ApiAccessLog[]
+  apiErrorLogs              ApiErrorLog[]
+  frontendErrors            FrontendErrorLog[]
+  jobExecutions             JobExecutionLog[]
+  alertEvents               AlertEvent[]
+  auditOutbox               AuditOutbox[]
+  logDeadLetters            LogDeadLetter[]
+  logArchives               LogArchiveManifest[]
+  logRestoreStages          LogArchiveRestoreStage[]
+  logExportFiles            LogExportFile[]
+  retentionRuns             LogRetentionRun[]
+  subscription              TenantSubscription?
+  units                     Unit[]
+  categories                Category[]
+  brands                    Brand[]
+  products                  Product[]
+  productSkus               ProductSku[]
+  productMallInfos          ProductMallInfo[]
+  productMallStats          ProductMallStat[]
+  productSkuMallInfos       ProductSkuMallInfo[]
+  warehouses                Warehouse[]
+  suppliers                 Supplier[]
+  customers                 Customer[]
+  banners                   Banner[]
+  mallHotSearchKeywords     MallHotSearchKeyword[]
+  inventories               Inventory[]
+  inventoryLogs             InventoryLog[]
+  purchases                 Purchase[]
+  purchaseItems             PurchaseItem[]
+  purchaseReceipts          PurchaseReceipt[]
+  purchaseReceiptItems      PurchaseReceiptItem[]
+  purchaseReturns           PurchaseReturn[]
+  purchaseReturnItems       PurchaseReturnItem[]
+  transfers                 Transfer[]
+  transferItems             TransferItem[]
+  adjustments               Adjustment[]
+  adjustmentItems           AdjustmentItem[]
+  orders                    Order[]
+  orderItems                OrderItem[]
+  shipments                 Shipment[]
+  shipmentItems             ShipmentItem[]
+  saleReturns               SaleReturn[]
+  saleReturnItems           SaleReturnItem[]
+  payments                  Payment[]
+  paymentRefunds            PaymentRefund[]
+  printTemplates            PrintTemplate[]
+  printers                  Printer[]
+  printerConfigs            PrinterConfig[]
+  customerAddresses         CustomerAddress[]
+  carts                     Cart[]
+  favorites                 Favorite[]
+  browseHistories           BrowseHistory[]
+  reviews                   Review[]
+  coupons                   Coupon[]
+  couponExchangeCodes       CouponExchangeCode[]
+  couponReceives            CouponReceive[]
+  balanceAccounts           BalanceAccount[]
+  balanceLogs               BalanceLog[]
+  balanceRechargeOrders     BalanceRechargeOrder[]
+  rechargePackages          MallRechargePackage[]
+  rechargeActivities        MallRechargeActivity[]
+  rechargePackageActivities MallRechargePackageActivity[]
+  productReviewStats        ProductReviewStat[]
 
   @@unique([id, ownerUserId])
   @@index([deletedAt])
@@ -162,10 +213,11 @@ model SystemMenu {
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  parent       SystemMenu?       @relation("SystemMenuTree", fields: [parentId], references: [id])
-  children     SystemMenu[]      @relation("SystemMenuTree")
+  parent       SystemMenu?         @relation("SystemMenuTree", fields: [parentId], references: [id])
+  children     SystemMenu[]        @relation("SystemMenuTree")
   tenantGrants TenantMenuGrant[]
   roleGrants   RoleMenuGrant[]
+  planGrants   SaasPlanMenuGrant[]
 
   @@index([parentId])
   @@index([permission])
@@ -203,6 +255,1411 @@ model RoleMenuGrant {
   @@id([tenantId, roleId, systemMenuId])
   @@index([roleId])
   @@index([systemMenuId])
+}
+
+// ==================== 商城与进销存主数据 ====================
+
+model Unit {
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  name      String
+  code      String
+  sort      Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Category {
+  id                Int       @id @default(autoincrement())
+  tenantId          Int
+  name              String
+  code              String
+  subtitle          String?
+  remark            String?
+  parentId          Int?
+  level             Int       @default(1)
+  sort              Int       @default(0)
+  mallRecommend     Boolean   @default(false)
+  mallRecommendSort Int       @default(0)
+  icon              String?
+  image             String?
+  isEnabled         Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  parent   Category?  @relation("CategoryTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, parentId])
+  @@index([tenantId, deletedAt])
+}
+
+model Brand {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  name        String
+  logo        String?
+  description String?
+  sort        Int       @default(0)
+  isEnabled   Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Product {
+  id           Int       @id @default(autoincrement())
+  tenantId     Int
+  name         String
+  spuCode      String
+  categoryId   Int
+  brandId      Int?
+  description  String?
+  detail       String?   @db.Text
+  mainImage    String?
+  images       String[]
+  unitId       Int
+  specTemplate Json?
+  isEnabled    Boolean   @default(true)
+  mallEnabled  Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  category        Category           @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  brand           Brand?             @relation(fields: [tenantId, brandId], references: [tenantId, id], onDelete: Restrict)
+  unit            Unit               @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict)
+  skus            ProductSku[]
+  mallInfo        ProductMallInfo?
+  mallStat        ProductMallStat?
+  reviews         Review[]
+  reviewStat      ProductReviewStat?
+  favorites       Favorite[]
+  browseHistories BrowseHistory[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, spuCode])
+  @@index([tenantId])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, brandId])
+  @@index([tenantId, unitId])
+  @@index([tenantId, deletedAt])
+}
+
+model ProductSku {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  skuCode     String
+  productId   Int
+  specs       Json
+  costPrice   Decimal   @db.Decimal(12, 2)
+  salePrice   Decimal   @db.Decimal(12, 2)
+  marketPrice Decimal?  @db.Decimal(12, 2)
+  image       String?
+  barcode     String?
+  weight      Decimal?  @db.Decimal(10, 3)
+  volume      Decimal?  @db.Decimal(10, 3)
+  isDefault   Boolean   @default(false)
+  sort        Int       @default(0)
+  status      SkuStatus @default(ACTIVE)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product              Product               @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+  mallInfo             ProductSkuMallInfo?
+  inventories          Inventory[]
+  inventoryLogs        InventoryLog[]
+  purchaseItems        PurchaseItem[]
+  purchaseReceiptItems PurchaseReceiptItem[]
+  purchaseReturnItems  PurchaseReturnItem[]
+  transferItems        TransferItem[]
+  adjustmentItems      AdjustmentItem[]
+  orderItems           OrderItem[]
+  shipmentItems        ShipmentItem[]
+  saleReturnItems      SaleReturnItem[]
+  carts                Cart[]
+  reviews              Review[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, skuCode])
+  @@unique([tenantId, barcode])
+  @@index([tenantId])
+  @@index([tenantId, productId])
+  @@index([tenantId, deletedAt])
+}
+
+model ProductMallInfo {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  productId   Int
+  name        String?
+  description String?
+  detail      String?  @db.Text
+  mainImage   String?
+  images      Json?
+  isHot       Boolean  @default(false)
+  hotSort     Int      @default(0)
+  hotLabel    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, productId])
+  @@index([tenantId])
+}
+
+model ProductMallStat {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int
+  productId     Int
+  saleQty7d     Int      @default(0)
+  saleQty30d    Int      @default(0)
+  orderCount7d  Int      @default(0)
+  orderCount30d Int      @default(0)
+  hotScore      Float    @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, productId])
+  @@index([tenantId])
+  @@index([tenantId, hotScore])
+}
+
+model ProductSkuMallInfo {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  skuId       Int
+  salePrice   Decimal? @db.Decimal(12, 2)
+  marketPrice Decimal? @db.Decimal(12, 2)
+  image       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sku    ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, skuId])
+  @@index([tenantId])
+}
+
+model Warehouse {
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  name      String
+  code      String
+  address   String?
+  contact   String?
+  phone     String?
+  isDefault Boolean   @default(false)
+  isEnabled Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  inventories      Inventory[]
+  inventoryLogs    InventoryLog[]
+  purchases        Purchase[]
+  purchaseReceipts PurchaseReceipt[]
+  purchaseReturns  PurchaseReturn[]
+  transfersFrom    Transfer[]        @relation("TransferFrom")
+  transfersTo      Transfer[]        @relation("TransferTo")
+  adjustments      Adjustment[]
+  shipments        Shipment[]
+  shipmentItems    ShipmentItem[]
+  saleReturns      SaleReturn[]
+  orderItems       OrderItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Supplier {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  name        String
+  code        String
+  contact     String?
+  phone       String?
+  email       String?
+  address     String?
+  bankName    String?
+  bankAccount String?
+  taxNo       String?
+  creditLimit Decimal?  @db.Decimal(12, 2)
+  period      Int       @default(30)
+  isEnabled   Boolean   @default(true)
+  remark      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchases       Purchase[]
+  purchaseReturns PurchaseReturn[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Customer {
+  id            Int          @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  code          String
+  type          CustomerType @default(INDIVIDUAL)
+  contact       String?
+  phone         String?
+  email         String?
+  address       String?
+  creditLimit   Decimal?     @db.Decimal(12, 2)
+  period        Int          @default(0)
+  isEnabled     Boolean      @default(true)
+  remark        String?
+  passwordHash  String?
+  wechatOpenId  String?
+  wechatUnionId String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  deletedAt     DateTime?
+
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  orders                Order[]
+  saleReturns           SaleReturn[]
+  addresses             CustomerAddress[]
+  carts                 Cart[]
+  favorites             Favorite[]
+  browseHistories       BrowseHistory[]
+  reviews               Review[]
+  couponExchangeCodes   CouponExchangeCode[]
+  couponReceives        CouponReceive[]
+  balanceAccount        BalanceAccount?
+  balanceLogs           BalanceLog[]
+  balanceRechargeOrders BalanceRechargeOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@unique([tenantId, phone])
+  @@unique([tenantId, wechatOpenId])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Banner {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  title       String
+  tag         String?
+  subtitle    String?
+  image       String
+  jumpEnabled Boolean   @default(false)
+  jumpPath    String?
+  sort        Int       @default(0)
+  remark      String?
+  isEnabled   Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, isEnabled, sort])
+}
+
+model MallHotSearchKeyword {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  keyword     String
+  sort        Int       @default(0)
+  isEnabled   Boolean   @default(true)
+  searchCount Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, keyword])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, isEnabled, sort])
+}
+
+// ==================== 库存与采购 ====================
+
+model Inventory {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  skuId       Int
+  warehouseId Int
+  quantity    Int      @default(0)
+  locked      Int      @default(0)
+  available   Int      @default(0)
+  minStock    Int      @default(0)
+  maxStock    Int      @default(999999)
+  location    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sku       ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse  @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, skuId, warehouseId])
+  @@index([tenantId])
+  @@index([tenantId, warehouseId])
+}
+
+model InventoryLog {
+  id           Int           @id @default(autoincrement())
+  tenantId     Int
+  operationKey String
+  type         InventoryType
+  skuId        Int
+  warehouseId  Int
+  quantity     Int
+  before       Int
+  after        Int
+  unitCost     Decimal?      @db.Decimal(12, 4)
+  costAmount   Decimal?      @db.Decimal(14, 4)
+  bizType      String?
+  bizId        Int?
+  bizNo        String?
+  remark       String?
+  createdBy    Int?
+  createdAt    DateTime      @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sku       ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse  @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, operationKey])
+  @@index([tenantId])
+  @@index([tenantId, skuId, warehouseId, createdAt])
+  @@index([tenantId, bizType, bizId])
+}
+
+model Purchase {
+  id           Int            @id @default(autoincrement())
+  tenantId     Int
+  orderNo      String
+  supplierId   Int
+  warehouseId  Int
+  totalAmount  Decimal        @db.Decimal(12, 2)
+  discount     Decimal        @default(0) @db.Decimal(12, 2)
+  payable      Decimal        @db.Decimal(12, 2)
+  paid         Decimal        @default(0) @db.Decimal(12, 2)
+  status       PurchaseStatus @default(PENDING)
+  orderDate    DateTime       @default(now())
+  deliveryDate DateTime?
+  remark       String?
+  createdBy    Int
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  supplier  Supplier          @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse         @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     PurchaseItem[]
+  receipts  PurchaseReceipt[]
+  payments  Payment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNo])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, deletedAt])
+}
+
+model PurchaseItem {
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  purchaseId Int
+  skuId      Int
+  quantity   Int
+  received   Int      @default(0)
+  price      Decimal  @db.Decimal(12, 2)
+  amount     Decimal  @db.Decimal(12, 2)
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchase Purchase   @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Cascade)
+  sku      ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, purchaseId])
+  @@index([tenantId, skuId])
+}
+
+model PurchaseReceipt {
+  id          Int           @id @default(autoincrement())
+  tenantId    Int
+  receiptNo   String
+  purchaseId  Int
+  warehouseId Int
+  status      ReceiptStatus @default(PENDING)
+  totalAmount Decimal       @db.Decimal(12, 2)
+  remark      String?
+  createdBy   Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchase  Purchase              @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse             @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     PurchaseReceiptItem[]
+  returns   PurchaseReturn[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, receiptNo])
+  @@index([tenantId])
+  @@index([tenantId, purchaseId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model PurchaseReceiptItem {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  receiptId Int
+  skuId     Int
+  quantity  Int
+  price     Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  receipt PurchaseReceipt @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Cascade)
+  sku     ProductSku      @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, receiptId])
+  @@index([tenantId, skuId])
+}
+
+model PurchaseReturn {
+  id          Int          @id @default(autoincrement())
+  tenantId    Int
+  returnNo    String
+  receiptId   Int
+  supplierId  Int
+  warehouseId Int
+  totalAmount Decimal      @db.Decimal(12, 2)
+  status      ReturnStatus @default(PENDING)
+  remark      String?
+  createdBy   Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+
+  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  receipt   PurchaseReceipt      @relation(fields: [tenantId, receiptId], references: [tenantId, id], onDelete: Restrict)
+  supplier  Supplier             @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse            @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     PurchaseReturnItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, returnNo])
+  @@index([tenantId])
+  @@index([tenantId, receiptId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model PurchaseReturnItem {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  returnId  Int
+  skuId     Int
+  quantity  Int
+  price     Decimal  @db.Decimal(12, 2)
+  amount    Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  return PurchaseReturn @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Cascade)
+  sku    ProductSku     @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, returnId])
+  @@index([tenantId, skuId])
+}
+
+model Transfer {
+  id         Int            @id @default(autoincrement())
+  tenantId   Int
+  transferNo String
+  fromId     Int
+  toId       Int
+  status     TransferStatus @default(PENDING)
+  remark     String?
+  createdBy  Int
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  deletedAt  DateTime?
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  from   Warehouse      @relation("TransferFrom", fields: [tenantId, fromId], references: [tenantId, id], onDelete: Restrict)
+  to     Warehouse      @relation("TransferTo", fields: [tenantId, toId], references: [tenantId, id], onDelete: Restrict)
+  items  TransferItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferNo])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model TransferItem {
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  transferId Int
+  skuId      Int
+  quantity   Int
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  transfer Transfer   @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Cascade)
+  sku      ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, transferId])
+  @@index([tenantId, skuId])
+}
+
+model Adjustment {
+  id          Int              @id @default(autoincrement())
+  tenantId    Int
+  adjustNo    String
+  warehouseId Int
+  status      AdjustmentStatus @default(PENDING)
+  remark      String?
+  createdBy   Int
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  deletedAt   DateTime?
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouse Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     AdjustmentItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, adjustNo])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model AdjustmentItem {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int
+  adjustmentId Int
+  skuId        Int
+  bookQty      Int
+  actualQty    Int
+  diffQty      Int
+  createdAt    DateTime @default(now())
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  adjustment Adjustment @relation(fields: [tenantId, adjustmentId], references: [tenantId, id], onDelete: Cascade)
+  sku        ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, adjustmentId])
+  @@index([tenantId, skuId])
+}
+
+// ==================== 销售履约、交易与打印 ====================
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  tenantId        Int
+  orderNo         String
+  type            OrderType   @default(SALE)
+  customerId      Int
+  receiverName    String?
+  receiverPhone   String?
+  receiverAddress String?
+  totalAmount     Decimal     @db.Decimal(12, 2)
+  discount        Decimal     @default(0) @db.Decimal(12, 2)
+  freight         Decimal     @default(0) @db.Decimal(12, 2)
+  payable         Decimal     @db.Decimal(12, 2)
+  paid            Decimal     @default(0) @db.Decimal(12, 2)
+  status          OrderStatus @default(PENDING)
+  payStatus       PayStatus   @default(UNPAID)
+  shipStatus      ShipStatus  @default(UNSHIPPED)
+  orderDate       DateTime    @default(now())
+  expireAt        DateTime?
+  payDate         DateTime?
+  cancelDate      DateTime?
+  shipDate        DateTime?
+  receiveDate     DateTime?
+  remark          String?
+  createdBy       Int?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer          Customer         @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  items             OrderItem[]
+  shipments         Shipment[]
+  saleReturns       SaleReturn[]
+  couponReceives    CouponReceive[]
+  customerAddressId Int?
+  customerAddress   CustomerAddress? @relation(fields: [tenantId, customerAddressId], references: [tenantId, id], onDelete: Restrict)
+  reviews           Review[]
+  payments          Payment[]
+  paymentRefunds    PaymentRefund[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNo])
+  @@index([tenantId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model OrderItem {
+  id          Int      @id @default(autoincrement())
+  tenantId    Int
+  orderId     Int
+  skuId       Int
+  warehouseId Int
+  quantity    Int
+  shipped     Int      @default(0)
+  price       Decimal  @db.Decimal(12, 2)
+  amount      Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order           Order            @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  sku             ProductSku       @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+  warehouse       Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  shipmentItems   ShipmentItem[]
+  saleReturnItems SaleReturnItem[]
+  reviews         Review[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, skuId])
+  @@index([tenantId, warehouseId])
+}
+
+model Shipment {
+  id               Int            @id @default(autoincrement())
+  tenantId         Int
+  shipmentNo       String
+  orderId          Int
+  warehouseId      Int
+  logisticsCompany String?
+  trackingNo       String?
+  status           ShipmentStatus @default(PENDING)
+  remark           String?
+  createdBy        Int
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order     Order          @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse      @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     ShipmentItem[]
+  returns   SaleReturn[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, shipmentNo])
+  @@unique([tenantId, trackingNo])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model ShipmentItem {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int
+  shipmentId   Int
+  orderItemId  Int
+  skuId        Int
+  warehouseId  Int
+  quantity     Int
+  costSnapshot Decimal? @db.Decimal(12, 4)
+  createdAt    DateTime @default(now())
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  shipment    Shipment         @relation(fields: [tenantId, shipmentId], references: [tenantId, id], onDelete: Cascade)
+  orderItem   OrderItem        @relation(fields: [tenantId, orderItemId], references: [tenantId, id], onDelete: Restrict)
+  sku         ProductSku       @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+  warehouse   Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  returnItems SaleReturnItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, shipmentId])
+  @@index([tenantId, skuId, warehouseId])
+}
+
+model SaleReturn {
+  id          Int          @id @default(autoincrement())
+  tenantId    Int
+  returnNo    String
+  shipmentId  Int
+  orderId     Int
+  customerId  Int
+  warehouseId Int
+  totalAmount Decimal      @db.Decimal(12, 2)
+  status      ReturnStatus @default(PENDING)
+  remark      String?
+  createdBy   Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  shipment  Shipment         @relation(fields: [tenantId, shipmentId], references: [tenantId, id], onDelete: Restrict)
+  order     Order            @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  customer  Customer         @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  warehouse Warehouse        @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Restrict)
+  items     SaleReturnItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, returnNo])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, shipmentId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model SaleReturnItem {
+  id             Int      @id @default(autoincrement())
+  tenantId       Int
+  returnId       Int
+  shipmentItemId Int
+  orderItemId    Int
+  skuId          Int
+  quantity       Int
+  price          Decimal  @db.Decimal(12, 2)
+  amount         Decimal  @db.Decimal(12, 2)
+  costSnapshot   Decimal? @db.Decimal(12, 4)
+  createdAt      DateTime @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  return       SaleReturn   @relation(fields: [tenantId, returnId], references: [tenantId, id], onDelete: Cascade)
+  shipmentItem ShipmentItem @relation(fields: [tenantId, shipmentItemId], references: [tenantId, id], onDelete: Restrict)
+  orderItem    OrderItem    @relation(fields: [tenantId, orderItemId], references: [tenantId, id], onDelete: Restrict)
+  sku          ProductSku   @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, returnId])
+  @@index([tenantId, skuId])
+}
+
+model Payment {
+  id            Int           @id @default(autoincrement())
+  tenantId      Int
+  type          PaymentType
+  bizType       String
+  orderId       Int?
+  purchaseId    Int?
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  outTradeNo    String
+  callbackToken String        @unique
+  prepayId      String?
+  tradeType     String?
+  thirdTradeNo  String?
+  thirdStatus   String?
+  notifyAt      DateTime?
+  paidAt        DateTime?
+  failReason    String?
+  notifyPayload Json?
+  remark        String?
+  createdBy     Int?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  deletedAt     DateTime?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order    Order?          @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  purchase Purchase?       @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict)
+  refunds  PaymentRefund[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, outTradeNo])
+  @@unique([tenantId, thirdTradeNo])
+  @@index([tenantId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, purchaseId])
+  @@index([tenantId, status])
+  @@index([tenantId, deletedAt])
+}
+
+model PaymentRefund {
+  id            Int                 @id @default(autoincrement())
+  tenantId      Int
+  refundNo      String
+  callbackToken String              @unique
+  paymentId     Int
+  orderId       Int?
+  amount        Decimal             @db.Decimal(12, 2)
+  reason        String?
+  status        PaymentRefundStatus @default(PROCESSING)
+  thirdRefundNo String?
+  thirdStatus   String?
+  successAt     DateTime?
+  failReason    String?
+  notifyAt      DateTime?
+  notifyPayload Json?
+  createdBy     Int?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  payment Payment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  order   Order?  @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, refundNo])
+  @@unique([tenantId, thirdRefundNo])
+  @@index([tenantId])
+  @@index([tenantId, paymentId])
+  @@index([tenantId, orderId])
+  @@index([tenantId, status])
+}
+
+model PrintTemplate {
+  id          Int             @id @default(autoincrement())
+  tenantId    Int
+  name        String
+  bizType     String
+  paperWidth  Float           @default(50)
+  paperHeight Float           @default(50)
+  content     Json?
+  description String?
+  sort        Int             @default(0)
+  isEnabled   Boolean         @default(true)
+  deletedAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  configs     PrinterConfig[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model Printer {
+  id        Int             @id @default(autoincrement())
+  tenantId  Int
+  name      String
+  device    String
+  remark    String?
+  deletedAt DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  configs   PrinterConfig[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, device])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+}
+
+model PrinterConfig {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  templateId    Int?
+  printerId     Int?
+  copies        Int       @default(1)
+  orientation   Int       @default(0)
+  gapType       Int       @default(255)
+  paperType     String    @default("LABEL")
+  printSpeed    Int       @default(255)
+  printDarkness Int       @default(255)
+  printMode     String    @default("PRINT")
+  isDefault     Boolean   @default(false)
+  isEnabled     Boolean   @default(true)
+  remark        String?
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  template PrintTemplate? @relation(fields: [tenantId, templateId], references: [tenantId, id], onDelete: Restrict)
+  printer  Printer?       @relation(fields: [tenantId, printerId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, templateId])
+  @@index([tenantId, printerId])
+  @@index([tenantId, deletedAt])
+}
+
+// ==================== 商城、营销与余额 ====================
+
+model CustomerAddress {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  customerId    Int
+  receiverName  String
+  receiverPhone String
+  province      String?
+  city          String?
+  district      String?
+  address       String
+  postalCode    String?
+  tag           String?
+  isDefault     Boolean   @default(false)
+  sort          Int       @default(0)
+  remark        String?
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer      Customer  @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  orders        Order[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, customerId, isDefault])
+}
+
+model Cart {
+  id         Int        @id @default(autoincrement())
+  tenantId   Int
+  customerId Int
+  skuId      Int
+  quantity   Int
+  selected   Boolean    @default(true)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer   Customer   @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  sku        ProductSku @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId, skuId])
+  @@index([tenantId])
+  @@index([tenantId, customerId])
+}
+
+model Favorite {
+  id         Int      @id @default(autoincrement())
+  tenantId   Int
+  customerId Int
+  productId  Int
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer   Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  product    Product  @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId, productId])
+  @@index([tenantId])
+  @@index([tenantId, customerId, createdAt])
+}
+
+model BrowseHistory {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int
+  customerId    Int
+  productId     Int
+  viewCount     Int      @default(1)
+  firstViewedAt DateTime @default(now())
+  lastViewedAt  DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer      Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  product       Product  @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId, productId])
+  @@index([tenantId])
+  @@index([tenantId, customerId, lastViewedAt])
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+}
+
+model Review {
+  id           Int          @id @default(autoincrement())
+  tenantId     Int
+  reviewNo     String
+  orderId      Int
+  orderItemId  Int
+  productId    Int
+  skuId        Int
+  customerId   Int
+  rating       Int
+  content      String?
+  images       String[]
+  isAnonymous  Boolean      @default(false)
+  status       ReviewStatus @default(PENDING)
+  replyContent String?
+  replyAt      DateTime?
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  order        Order        @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+  orderItem    OrderItem    @relation(fields: [tenantId, orderItemId], references: [tenantId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  sku          ProductSku   @relation(fields: [tenantId, skuId], references: [tenantId, id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reviewNo])
+  @@unique([tenantId, orderItemId, customerId])
+  @@index([tenantId])
+  @@index([tenantId, productId, status, createdAt])
+}
+
+model ProductReviewStat {
+  id             Int      @id @default(autoincrement())
+  tenantId       Int
+  productId      Int
+  totalCount     Int      @default(0)
+  goodCount      Int      @default(0)
+  mediumCount    Int      @default(0)
+  badCount       Int      @default(0)
+  withImageCount Int      @default(0)
+  avgRating      Decimal  @default(0) @db.Decimal(4, 2)
+  updatedAt      DateTime @updatedAt
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  product        Product  @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, productId])
+  @@index([tenantId])
+}
+
+enum CouponType {
+  CASH
+  DISCOUNT
+  INSTANT_REDUCTION
+}
+
+enum CouponReceiveStatus {
+  UNUSED
+  USED
+  EXPIRED
+  INVALID
+}
+
+enum CouponExchangeCodeStatus {
+  UNUSED
+  USED
+  EXPIRED
+  DISABLED
+}
+
+model Coupon {
+  id                Int                  @id @default(autoincrement())
+  tenantId          Int
+  name              String
+  code              String
+  type              CouponType           @default(CASH)
+  thresholdAmount   Decimal              @default(0) @db.Decimal(12, 2)
+  discountAmount    Decimal              @db.Decimal(12, 2)
+  discountRate      Int?
+  maxDiscountAmount Decimal?             @db.Decimal(12, 2)
+  totalCount        Int?
+  perLimit          Int                  @default(1)
+  receivedCount     Int                  @default(0)
+  usedCount         Int                  @default(0)
+  claimStartTime    DateTime?
+  claimEndTime      DateTime?
+  startTime         DateTime
+  endTime           DateTime
+  isPublic          Boolean              @default(true)
+  isEnabled         Boolean              @default(true)
+  description       String?
+  sort              Int                  @default(0)
+  deletedAt         DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  receives          CouponReceive[]
+  exchangeCodes     CouponExchangeCode[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, isEnabled, sort])
+}
+
+model CouponExchangeCode {
+  id         Int                      @id @default(autoincrement())
+  tenantId   Int
+  couponId   Int
+  code       String
+  status     CouponExchangeCodeStatus @default(UNUSED)
+  customerId Int?
+  usedAt     DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime                 @default(now())
+  updatedAt  DateTime                 @updatedAt
+  tenant     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  coupon     Coupon                   @relation(fields: [tenantId, couponId], references: [tenantId, id], onDelete: Cascade)
+  customer   Customer?                @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, customerId])
+}
+
+model CouponReceive {
+  id         Int                 @id @default(autoincrement())
+  tenantId   Int
+  couponId   Int
+  customerId Int
+  orderId    Int?
+  source     String?
+  status     CouponReceiveStatus @default(UNUSED)
+  validFrom  DateTime
+  validTo    DateTime
+  receivedAt DateTime            @default(now())
+  usedAt     DateTime?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  coupon     Coupon              @relation(fields: [tenantId, couponId], references: [tenantId, id], onDelete: Cascade)
+  customer   Customer            @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  order      Order?              @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, couponId, customerId])
+  @@index([tenantId, customerId, status])
+}
+
+enum BalanceAccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum BalanceLogType {
+  RECHARGE
+  CONSUME
+  REFUND
+  ADJUST_INCREASE
+  ADJUST_DECREASE
+}
+
+model BalanceAccount {
+  id               Int                    @id @default(autoincrement())
+  tenantId         Int
+  customerId       Int
+  availableBalance Decimal                @default(0) @db.Decimal(12, 2)
+  frozenBalance    Decimal                @default(0) @db.Decimal(12, 2)
+  totalRecharged   Decimal                @default(0) @db.Decimal(12, 2)
+  totalConsumed    Decimal                @default(0) @db.Decimal(12, 2)
+  totalRefunded    Decimal                @default(0) @db.Decimal(12, 2)
+  status           BalanceAccountStatus   @default(ACTIVE)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  tenant           Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer         Customer               @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Cascade)
+  logs             BalanceLog[]
+  rechargeOrders   BalanceRechargeOrder[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId])
+  @@index([tenantId])
+}
+
+model BalanceLog {
+  id            Int            @id @default(autoincrement())
+  tenantId      Int
+  accountId     Int
+  customerId    Int
+  operationKey  String
+  type          BalanceLogType
+  changeAmount  Decimal        @db.Decimal(12, 2)
+  balanceBefore Decimal        @db.Decimal(12, 2)
+  balanceAfter  Decimal        @db.Decimal(12, 2)
+  bizType       String?
+  bizId         Int?
+  remark        String?
+  createdAt     DateTime       @default(now())
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account       BalanceAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict)
+  customer      Customer       @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, operationKey])
+  @@index([tenantId])
+  @@index([tenantId, customerId, createdAt])
+}
+
+model BalanceRechargeOrder {
+  id            Int                   @id @default(autoincrement())
+  tenantId      Int
+  rechargeNo    String
+  callbackToken String                @unique
+  accountId     Int
+  customerId    Int
+  amount        Decimal               @db.Decimal(12, 2)
+  bonusAmount   Decimal               @default(0) @db.Decimal(12, 2)
+  packageId     Int?
+  activityId    Int?
+  method        PaymentMethod
+  status        PaymentStatus         @default(PENDING)
+  outTradeNo    String?
+  prepayId      String?
+  thirdTradeNo  String?
+  notifyPayload Json?
+  notifyAt      DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  deletedAt     DateTime?
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account       BalanceAccount        @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict)
+  customer      Customer              @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
+  package       MallRechargePackage?  @relation(fields: [tenantId, packageId], references: [tenantId, id], onDelete: Restrict)
+  activity      MallRechargeActivity? @relation(fields: [tenantId, activityId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, rechargeNo])
+  @@index([tenantId])
+  @@index([tenantId, customerId, status])
+}
+
+model MallRechargePackage {
+  id             Int                           @id @default(autoincrement())
+  tenantId       Int
+  name           String
+  rechargeAmount Decimal                       @db.Decimal(12, 2)
+  bonusAmount    Decimal                       @default(0) @db.Decimal(12, 2)
+  tag            String?
+  description    String?
+  remark         String?
+  isEnabled      Boolean                       @default(true)
+  sort           Int                           @default(0)
+  deletedAt      DateTime?
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  tenant         Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  rechargeOrders BalanceRechargeOrder[]
+  activities     MallRechargePackageActivity[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, isEnabled, sort])
+}
+
+model MallRechargeActivity {
+  id                Int                           @id @default(autoincrement())
+  tenantId          Int
+  name              String
+  bonusAmount       Decimal                       @default(0) @db.Decimal(12, 2)
+  tag               String?
+  description       String?
+  startTime         DateTime?
+  endTime           DateTime?
+  firstRechargeOnly Boolean                       @default(false)
+  remark            String?
+  isEnabled         Boolean                       @default(true)
+  sort              Int                           @default(0)
+  deletedAt         DateTime?
+  createdAt         DateTime                      @default(now())
+  updatedAt         DateTime                      @updatedAt
+  tenant            Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  rechargeOrders    BalanceRechargeOrder[]
+  packages          MallRechargePackageActivity[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, isEnabled, sort])
+}
+
+model MallRechargePackageActivity {
+  id         Int                  @id @default(autoincrement())
+  tenantId   Int
+  packageId  Int
+  activityId Int
+  sort       Int                  @default(0)
+  isEnabled  Boolean              @default(true)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  package    MallRechargePackage  @relation(fields: [tenantId, packageId], references: [tenantId, id], onDelete: Cascade)
+  activity   MallRechargeActivity @relation(fields: [tenantId, activityId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, packageId, activityId])
+  @@index([tenantId])
+  @@index([tenantId, packageId, isEnabled, sort])
+  @@index([tenantId, activityId])
 }
 
 // ==================== 系统设施 ====================
@@ -741,10 +2198,24 @@ model SaasPlan {
   deletedAt         DateTime?
 
   subscriptions TenantSubscription[]
+  menuGrants    SaasPlanMenuGrant[]
 
   @@index([deletedAt])
   @@index([isEnabled])
   @@index([sort])
+}
+
+// 套餐允许开通的功能上限；新租户只能从所选套餐的目录初始化 TenantMenuGrant。
+model SaasPlanMenuGrant {
+  planId       Int
+  systemMenuId Int
+  createdAt    DateTime @default(now())
+
+  plan       SaasPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  systemMenu SystemMenu @relation(fields: [systemMenuId], references: [id], onDelete: Cascade)
+
+  @@id([planId, systemMenuId])
+  @@index([systemMenuId])
 }
 
 model TenantSubscription {
@@ -906,4 +2377,127 @@ enum PlatformOperationAction {
   LOGIN
   LOGOUT
   OTHER
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum SkuStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+}
+
+enum PurchaseStatus {
+  PENDING
+  APPROVED
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+enum ReceiptStatus {
+  PENDING
+  RECEIVED
+  CANCELLED
+}
+
+enum ReturnStatus {
+  PENDING
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum InventoryType {
+  IN_PURCHASE
+  IN_SALE_RETURN
+  IN_TRANSFER
+  IN_ADJUST
+  OUT_SALE
+  OUT_PURCHASE_RETURN
+  OUT_TRANSFER
+  OUT_ADJUST
+}
+
+enum TransferStatus {
+  PENDING
+  OUT
+  IN
+  COMPLETED
+  CANCELLED
+}
+
+enum AdjustmentStatus {
+  PENDING
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderType {
+  SALE
+  MALL
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  COMPLETED
+  CANCELLED
+  REFUNDING
+  REFUNDED
+}
+
+enum PayStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDING
+  REFUNDED
+}
+
+enum ShipStatus {
+  UNSHIPPED
+  PARTIAL
+  SHIPPED
+  RECEIVED
+}
+
+enum ShipmentStatus {
+  PENDING
+  SHIPPED
+  RECEIVED
+  CANCELLED
+}
+
+enum PaymentType {
+  RECEIPT
+  PAYMENT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK
+  ALIPAY
+  WECHAT
+  CREDIT
+  BALANCE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentRefundStatus {
+  PROCESSING
+  SUCCESS
+  CLOSED
+  ABNORMAL
 }

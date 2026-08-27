@@ -17,7 +17,11 @@ describe('SystemSettingsService observability links', () => {
   };
   const prisma = {
     requireTenantId: jest.fn(() => 7),
-    systemSetting: { upsert: jest.fn(async ({ create }) => ({ ...saved, ...create })) },
+    withTenantWhere: jest.fn((where) => ({ ...where, tenantId: 7 })),
+    systemSetting: {
+      upsert: jest.fn(async ({ create }) => ({ ...saved, ...create })),
+      findFirst: jest.fn(),
+    },
   };
   const service = new SystemSettingsService(prisma as any);
 
@@ -68,5 +72,22 @@ describe('SystemSettingsService observability links', () => {
   it.each([null, []])('returns BadRequest for a non-object setting value: %p', async (value) => {
     await expect(service.upsert({ ...dto('/grafana/'), value } as any))
       .rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects provider secrets in ordinary settings and resolves the tenant deployment secret', async () => {
+    await expect(service.upsert({
+      key: 'mini-program.auth',
+      category: 'mini-program',
+      name: '微信',
+      value: { wechatAppId: 'wx-7', wechatAppSecret: 'must-not-persist' },
+    })).rejects.toThrow('微信密钥必须通过部署密钥环境变量注入');
+
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: { wechatAppId: 'wx-7' } });
+    process.env.WECHAT_APP_SECRET_TENANT_7 = 'tenant-secret';
+    await expect(service.getMiniProgramAuthSetting()).resolves.toEqual({
+      wechatAppId: 'wx-7',
+      wechatAppSecret: 'tenant-secret',
+    });
+    delete process.env.WECHAT_APP_SECRET_TENANT_7;
   });
 });

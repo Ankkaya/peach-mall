@@ -1,0 +1,17 @@
+ALTER TABLE "BalanceRechargeOrder" ADD COLUMN "notifyPayload" JSONB;
+ALTER TABLE "BalanceRechargeOrder" ADD COLUMN "notifyAt" TIMESTAMP(3);
+ALTER TABLE "BalanceLog" ADD COLUMN "remark" TEXT;
+CREATE INDEX "CustomerAddress_tenantId_idx" ON "CustomerAddress"("tenantId");
+CREATE INDEX "Cart_tenantId_idx" ON "Cart"("tenantId");
+CREATE INDEX "Favorite_tenantId_idx" ON "Favorite"("tenantId");
+CREATE INDEX "BrowseHistory_tenantId_idx" ON "BrowseHistory"("tenantId");
+CREATE INDEX "ProductReviewStat_tenantId_idx" ON "ProductReviewStat"("tenantId");
+CREATE INDEX "Review_tenantId_idx" ON "Review"("tenantId");
+CREATE INDEX "Coupon_tenantId_idx" ON "Coupon"("tenantId");
+CREATE INDEX "CouponExchangeCode_tenantId_idx" ON "CouponExchangeCode"("tenantId");
+CREATE INDEX "CouponReceive_tenantId_idx" ON "CouponReceive"("tenantId");
+CREATE INDEX "BalanceAccount_tenantId_idx" ON "BalanceAccount"("tenantId");
+CREATE INDEX "BalanceLog_tenantId_idx" ON "BalanceLog"("tenantId");
+CREATE INDEX "BalanceRechargeOrder_tenantId_idx" ON "BalanceRechargeOrder"("tenantId");
+CREATE INDEX "MallRechargePackage_tenantId_idx" ON "MallRechargePackage"("tenantId");
+CREATE INDEX "MallRechargeActivity_tenantId_idx" ON "MallRechargeActivity"("tenantId");

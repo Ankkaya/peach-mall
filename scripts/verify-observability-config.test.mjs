@@ -20,6 +20,7 @@ const composeEnvironment = {
   DATABASE_URL: 'postgresql://postgres:test-database-password@db:5432/platform_db?schema=public',
   REDIS_PASSWORD: 'test-redis-password',
   FILE_BASE_URL: 'https://admin.example.test',
+  FILE_PROXY_SIGNING_SECRET: 'test-file-proxy-secret-at-least-thirty-two',
   JWT_SECRET: 'test-jwt-secret-at-least-thirty-two-characters',
   JWT_REFRESH_SECRET: 'different-refresh-secret-at-least-thirty-two',
   MINIO_ROOT_USER: 'test-minio-root',
@@ -121,6 +122,12 @@ test('pins reviewed OSS images and keeps optional ports internal', () => {
   assert.doesNotMatch(core(), /image: (?:grafana|prom\/|prometheuscommunity|oliver006|gcr\.io\/cadvisor)/)
   assert.doesNotMatch(core(), /observability-net/)
   assert.doesNotMatch(core(), /minioadmin/)
+})
+
+test('image-native validation uses the pinned Tempo boolean verify flag', () => {
+  const verifier = read('scripts/verify-observability-config.sh')
+  assert.match(verifier, /grafana\/tempo:2\.8\.1[\s\\]*-config\.file=\/etc\/tempo\/config\.yaml -config\.verify=true/)
+  assert.doesNotMatch(verifier, /-config\.verify(?:\s|$)/m)
 })
 
 test('persists telemetry stores and enforces approved retention', () => {

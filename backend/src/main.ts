@@ -15,6 +15,11 @@ import { UsersModule } from './domains/users/users.module';
 import { PlatformAuthModule } from './domains/platform-auth/platform-auth.module';
 import { PlatformAccountsModule } from './domains/platform-accounts/platform-accounts.module';
 import { SaasModule } from './domains/saas/saas.module';
+import { MallModule } from './applications/mall/mall.module';
+import { CatalogModule } from './domains/catalog/catalog.module';
+import { InventoryModule } from './domains/inventory/inventory.module';
+import { FulfillmentModule } from './domains/fulfillment/fulfillment.module';
+import { applyManagementResponseSchemas } from './domains/management-response.schemas';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { GlobalExceptionFilter } from './common/observability/global-exception.filter';
 import { CoreExceptionFilter } from './common/observability/core-exception.filter';
@@ -76,6 +81,7 @@ function validateRuntimeEnv(observabilityMode: ObservabilityMode): void {
   assertRequiredEnv('MINIO_ACCESS_KEY');
   assertRequiredEnv('MINIO_SECRET_KEY');
   assertRequiredEnv('CORS_ORIGINS');
+  assertSafeSecret('FILE_PROXY_SIGNING_SECRET');
   assertSafeSecret('JWT_SECRET');
   assertSafeSecret('JWT_REFRESH_SECRET');
   if (observabilityMode === 'full') {
@@ -162,6 +168,10 @@ async function bootstrap() {
         PlatformAuthModule,
         PlatformAccountsModule,
         SaasModule,
+        CatalogModule,
+        InventoryModule,
+        FulfillmentModule,
+        MallModule,
         DictionariesModule,
         UsersModule,
         RolesModule,
@@ -172,6 +182,7 @@ async function bootstrap() {
       ],
       deepScanRoutes: true,
     });
+    applyManagementResponseSchemas(document);
 
     SwaggerModule.setup('api/docs', app, document, {
       swaggerOptions: {

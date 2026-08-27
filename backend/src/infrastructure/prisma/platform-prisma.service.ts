@@ -15,6 +15,7 @@ const BYPASS_MODEL_NAMES = [
   'dictionaryItem',
   'systemSetting',
   'tenantSubscription',
+  'warehouse',
 ] as const;
 
 const BYPASS_AFFECTED_MODEL_BY_DELEGATE = {
@@ -28,6 +29,7 @@ const BYPASS_AFFECTED_MODEL_BY_DELEGATE = {
   dictionaryItem: 'DictionaryItem',
   systemSetting: 'SystemSetting',
   tenantSubscription: 'TenantSubscription',
+  warehouse: 'Warehouse',
 } as const satisfies Record<BypassModelName, string>;
 
 const ALLOWED_AFFECTED_MODELS = new Set<string>(
@@ -52,7 +54,7 @@ export type PlatformAuditedTenantBypassTransactionClient =
 
 export type PlatformTransactionClient = Pick<
   Prisma.TransactionClient,
-  'platformUser' | 'auditOutbox'
+  'platformUser' | 'auditOutbox' | 'saasPlan' | 'saasPlanMenuGrant'
 >;
 
 export type PlatformLogRestoreTransactionClient = Pick<
@@ -92,6 +94,10 @@ export class PlatformPrismaService {
 
   get saasPlan() {
     return this.prisma.saasPlan;
+  }
+
+  get saasPlanMenuGrant() {
+    return this.prisma.saasPlanMenuGrant;
   }
 
   get tenantSubscription() {
@@ -160,6 +166,8 @@ export class PlatformPrismaService {
     return this.prisma.$transaction((transaction) => callback({
       platformUser: transaction.platformUser,
       auditOutbox: transaction.auditOutbox,
+      saasPlan: transaction.saasPlan,
+      saasPlanMenuGrant: transaction.saasPlanMenuGrant,
     }));
   }
 
@@ -301,6 +309,7 @@ export class PlatformPrismaService {
         'tenantSubscription',
         context,
       ),
+      warehouse: this.guardDelegate(source.warehouse, 'warehouse', context),
     };
   }
 

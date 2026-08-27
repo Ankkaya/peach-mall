@@ -26,12 +26,20 @@ export class SystemSettingVo {
   updatedAt: Date;
 
   static fromEntity(entity: any): SystemSettingVo {
+    const value = { ...(entity.value || {}) };
+    for (const field of entity.key === 'mini-program.auth'
+      ? ['wechatAppSecret']
+      : entity.key === 'wechat.pay'
+        ? ['apiV3Key', 'privateKey']
+        : []) {
+      delete value[field];
+    }
     return {
       id: entity.id,
       key: entity.key,
       category: entity.category,
       name: entity.name,
-      value: entity.value || {},
+      value,
       description: entity.description,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,

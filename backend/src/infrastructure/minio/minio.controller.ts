@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Controller,
   Post,
   Get,
@@ -198,8 +199,12 @@ export class MinioController {
   @ApiOperation({ summary: '预览文件' })
   async previewFile(
     @Query('filename') filename: string,
+    @Query('signature') signature: string,
     @Res({ passthrough: true }) res: any,
   ): Promise<StreamableFile> {
+    if (!this.minioService.verifyStoredFileProxySignature(filename, signature)) {
+      throw new ForbiddenException('文件访问签名无效');
+    }
     const { stream, contentType } = await this.minioService.getFileStream(filename);
 
     if (contentType) {

@@ -76,7 +76,7 @@ async function main() {
     },
   });
 
-  await prisma.saasPlan.upsert({
+  const proPlan = await prisma.saasPlan.upsert({
     where: { code: 'pro' },
     update: {
       name: '专业版',
@@ -256,6 +256,78 @@ async function main() {
   });
   menuIdByKey.set('logs', logSecurityMenu.id);
 
+  const catalogMenu = await prisma.systemMenu.upsert({
+    where: { code: 'path:/catalog' },
+    update: { name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 2, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/catalog', name: '商品中心', path: '/catalog', icon: 'material-symbols:inventory-2-outline', order: 2, type: 'menu' },
+  });
+  const catalogMenuItems = [
+    ['products', '商品管理', '/catalog/products', 'product:read', 1],
+    ['units', '计量单位', '/catalog/units', 'unit:read', 2],
+    ['categories', '商品分类', '/catalog/categories', 'category:read', 3],
+    ['brands', '品牌管理', '/catalog/brands', 'brand:read', 4],
+    ['warehouses', '仓库管理', '/catalog/warehouses', 'warehouse:read', 5],
+    ['suppliers', '供应商', '/catalog/suppliers', 'supplier:read', 6],
+    ['customers', '商城客户', '/catalog/customers', 'customer:read', 7],
+    ['banners', '商城轮播', '/catalog/banners', 'banner:read', 8],
+    ['hot-searches', '热门搜索', '/catalog/hot-searches', 'mall-hot-search:read', 9],
+  ] as const;
+  for (const [key, name, path, permission, order] of catalogMenuItems) {
+    const menu = await prisma.systemMenu.upsert({
+      where: { code: `permission:${permission}` },
+      update: { name, path, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, path, component: 'views/catalog/resource', permission, parentId: catalogMenu.id, order, type: 'menu' },
+    });
+    menuIdByKey.set(key, menu.id);
+  }
+  const supplyMenu = await prisma.systemMenu.upsert({
+    where: { code: 'path:/supply' },
+    update: { name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 3, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/supply', name: '库存与采购', path: '/supply', icon: 'material-symbols:warehouse-outline', order: 3, type: 'menu' },
+  });
+  const supplyMenuItems = [
+    ['inventories', '库存余额', '/supply/inventories', 'inventory:read', 1],
+    ['inventory-logs', '库存流水', '/supply/inventory-logs', 'inventory:read', 2],
+    ['purchases', '采购单', '/supply/purchases', 'purchase:read', 3],
+    ['purchase-receipts', '采购入库', '/supply/purchase-receipts', 'purchase-receipt:read', 4],
+    ['purchase-returns', '采购退货', '/supply/purchase-returns', 'purchase-return:read', 5],
+    ['transfers', '库存调拨', '/supply/transfers', 'transfer:read', 6],
+    ['adjustments', '库存盘点', '/supply/adjustments', 'adjustment:read', 7],
+  ] as const;
+  for (const [key, name, path, permission, order] of supplyMenuItems) {
+    const code = key === 'inventory-logs' ? `path:${path}` : `permission:${permission}`;
+    const menu = await prisma.systemMenu.upsert({
+      where: { code },
+      update: { name, path, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code, name, path, component: 'views/catalog/resource', permission, parentId: supplyMenu.id, order, type: 'menu' },
+    });
+    menuIdByKey.set(key, menu.id);
+  }
+
+  const salesMenu = await prisma.systemMenu.upsert({
+    where: { code: 'path:/sales' },
+    update: { name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 4, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/sales', name: '销售履约', path: '/sales', icon: 'material-symbols:receipt-long-outline', order: 4, type: 'menu' },
+  });
+  const salesMenuItems = [
+    ['orders', '销售订单', '/sales/orders', 'order:read', 1],
+    ['shipments', '发货管理', '/sales/shipments', 'shipment:read', 2],
+    ['sale-returns', '销售退货', '/sales/sale-returns', 'sale-return:read', 3],
+    ['payments', '支付记录', '/sales/payments', 'payment:read', 4],
+    ['payment-refunds', '退款记录', '/sales/payment-refunds', 'payment-refund:read', 5],
+    ['print-templates', '打印模板', '/sales/print-templates', 'print-template:read', 6],
+    ['printers', '打印机', '/sales/printers', 'printer:read', 7],
+    ['printer-configs', '打印配置', '/sales/printer-configs', 'printer-config:read', 8],
+  ] as const;
+  for (const [key, name, path, permission, order] of salesMenuItems) {
+    const menu = await prisma.systemMenu.upsert({
+      where: { code: `permission:${permission}` },
+      update: { name, path, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, path, component: 'views/catalog/resource', permission, parentId: salesMenu.id, order, type: 'menu' },
+    });
+    menuIdByKey.set(key, menu.id);
+  }
+
   const logMenuItems = [
     { key: 'audit-logs', name: '操作审计', path: '/system/logs/operations', icon: 'material-symbols:fact-check-outline', component: 'views/system/logs/operations', permission: 'system:audit:view', order: 1 },
     { key: 'login-logs', name: '登录安全', path: '/system/logs/logins', icon: 'material-symbols:shield-lock-outline', component: 'views/system/logs/logins', permission: 'system:login-log:view', order: 2 },
@@ -289,6 +361,28 @@ async function main() {
     ['logs', '导出日志', 'system:log-export'],
     ['dictionaries', '新增字典类型', 'system:dictionary:create'], ['dictionaries', '编辑字典类型', 'system:dictionary:update'], ['dictionaries', '删除字典类型', 'system:dictionary:delete'],
     ['dictionaries', '新增字典项', 'system:dictionary:item:create'], ['dictionaries', '编辑字典项', 'system:dictionary:item:update'], ['dictionaries', '删除字典项', 'system:dictionary:item:delete'],
+    ['products', '新增商品', 'product:create'], ['products', '编辑商品', 'product:update'], ['products', '删除商品', 'product:delete'],
+    ['units', '新增单位', 'unit:create'], ['units', '编辑单位', 'unit:update'], ['units', '删除单位', 'unit:delete'],
+    ['categories', '新增分类', 'category:create'], ['categories', '编辑分类', 'category:update'], ['categories', '删除分类', 'category:delete'],
+    ['brands', '新增品牌', 'brand:create'], ['brands', '编辑品牌', 'brand:update'], ['brands', '删除品牌', 'brand:delete'],
+    ['warehouses', '新增仓库', 'warehouse:create'], ['warehouses', '编辑仓库', 'warehouse:update'], ['warehouses', '删除仓库', 'warehouse:delete'],
+    ['suppliers', '新增供应商', 'supplier:create'], ['suppliers', '编辑供应商', 'supplier:update'], ['suppliers', '删除供应商', 'supplier:delete'],
+    ['customers', '新增客户', 'customer:create'], ['customers', '编辑客户', 'customer:update'], ['customers', '删除客户', 'customer:delete'],
+    ['banners', '新增轮播', 'banner:create'], ['banners', '编辑轮播', 'banner:update'], ['banners', '删除轮播', 'banner:delete'],
+    ['hot-searches', '新增热搜', 'mall-hot-search:create'], ['hot-searches', '编辑热搜', 'mall-hot-search:update'], ['hot-searches', '删除热搜', 'mall-hot-search:delete'],
+    ['purchases', '新增采购单', 'purchase:create'], ['purchases', '审核采购单', 'purchase:approve'],
+    ['purchase-receipts', '新增入库单', 'purchase-receipt:create'], ['purchase-receipts', '确认采购入库', 'purchase-receipt:confirm'],
+    ['purchase-returns', '新增采购退货', 'purchase-return:create'], ['purchase-returns', '审核采购退货', 'purchase-return:approve'], ['purchase-returns', '完成采购退货', 'purchase-return:complete'],
+    ['transfers', '新增调拨单', 'transfer:create'], ['transfers', '调拨出库', 'transfer:out'], ['transfers', '调拨入库', 'transfer:in'],
+    ['adjustments', '新增盘点单', 'adjustment:create'], ['adjustments', '审核盘点单', 'adjustment:approve'], ['adjustments', '完成盘点', 'adjustment:complete'],
+    ['orders', '新增销售订单', 'order:create'], ['orders', '确认订单', 'order:confirm'], ['orders', '取消订单', 'order:cancel'],
+    ['shipments', '新增发货单', 'shipment:create'], ['shipments', '确认发货', 'order:ship'], ['shipments', '取消发货单', 'shipment:cancel'], ['shipments', '确认收货', 'shipment:receive'],
+    ['sale-returns', '新增销售退货', 'sale-return:create'], ['sale-returns', '审核销售退货', 'sale-return:approve'], ['sale-returns', '完成销售退货', 'sale-return:complete'],
+    ['payments', '新增支付', 'payment:create'], ['payments', '完成支付', 'payment:complete'],
+    ['payment-refunds', '新增退款', 'order:refund'], ['payment-refunds', '完成退款', 'payment-refund:complete'],
+    ['print-templates', '新增打印模板', 'print-template:create'], ['print-templates', '编辑打印模板', 'print-template:update'], ['print-templates', '删除打印模板', 'print-template:delete'],
+    ['printers', '新增打印机', 'printer:create'], ['printers', '编辑打印机', 'printer:update'], ['printers', '删除打印机', 'printer:delete'],
+    ['printer-configs', '新增打印配置', 'printer-config:create'], ['printer-configs', '编辑打印配置', 'printer-config:update'], ['printer-configs', '删除打印配置', 'printer-config:delete'],
   ] as const;
   let buttonOrder = 1;
   for (const [parentKey, name, permission] of permissionItems) {
@@ -412,6 +506,12 @@ async function main() {
 
   console.log('✅ 数据字典初始化完成: 通用状态 + 是否标识');
 
+  await prisma.warehouse.upsert({
+    where: { tenantId_code: { tenantId: defaultTenant.id, code: 'DEFAULT' } },
+    update: { name: '默认仓库', isDefault: true, isEnabled: true, deletedAt: null },
+    create: { tenantId: defaultTenant.id, name: '默认仓库', code: 'DEFAULT', isDefault: true, isEnabled: true },
+  });
+
   const systemSettings = [
     {
       key: 'mini-program.auth',
@@ -476,7 +576,66 @@ async function main() {
 
   console.log('✅ 系统配置初始化完成: 小程序配置 + 微信支付配置 + Grafana 深链接');
 
+  const mallMenu = await prisma.systemMenu.upsert({
+    where: { code: 'path:/mall-admin' },
+    update: { name: '商城营销', path: '/mall-admin', icon: 'material-symbols:local-offer', order: 5, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+    create: { code: 'path:/mall-admin', name: '商城营销', path: '/mall-admin', icon: 'material-symbols:local-offer', order: 5, type: 'menu' },
+  });
+  for (const [key, name, permission, order, code] of [
+    ['coupons', '优惠券', 'coupon:read', 1, 'permission:coupon:read'],
+    ['coupon-exchange-codes', '优惠券兑换码', 'coupon:read', 2, 'path:/mall-admin/coupon-exchange-codes'],
+    ['coupon-receives', '领券记录', 'coupon:read', 3, 'path:/mall-admin/coupon-receives'],
+    ['balance-accounts', '客户余额', 'balance:read', 4, 'permission:balance:read'],
+    ['recharge-packages', '充值套餐', 'recharge-package:read', 5, 'permission:recharge-package:read'],
+    ['recharge-activities', '充值活动', 'recharge-activity:read', 6, 'permission:recharge-activity:read'],
+    ['recharge-orders', '充值订单', 'balance:read', 7, 'path:/mall-admin/recharge-orders'],
+    ['reviews', '商品评价', 'review:read', 8, 'permission:review:read'],
+  ] as const) {
+    await prisma.systemMenu.upsert({
+      where: { code },
+      update: { name, path: `/mall-admin/${key}`, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code, name, path: `/mall-admin/${key}`, component: 'views/catalog/resource', permission, parentId: mallMenu.id, order, type: 'menu' },
+    });
+  }
+
+  for (const [parentKey, name, permission] of [
+    ['coupons', '新增优惠券', 'coupon:create'], ['coupons', '编辑优惠券', 'coupon:update'], ['coupons', '删除优惠券', 'coupon:delete'],
+    ['recharge-packages', '新增充值套餐', 'recharge-package:create'], ['recharge-packages', '编辑充值套餐', 'recharge-package:update'], ['recharge-packages', '删除充值套餐', 'recharge-package:delete'],
+    ['recharge-activities', '新增充值活动', 'recharge-activity:create'], ['recharge-activities', '编辑充值活动', 'recharge-activity:update'], ['recharge-activities', '删除充值活动', 'recharge-activity:delete'],
+    ['balance-accounts', '调整客户余额', 'balance:update'], ['reviews', '审核评价', 'review:audit'], ['reviews', '回复评价', 'review:reply'],
+  ] as const) {
+    const parent = await prisma.systemMenu.findFirst({ where: { code: `permission:${({ coupons: 'coupon:read', 'recharge-packages': 'recharge-package:read', 'recharge-activities': 'recharge-activity:read', 'balance-accounts': 'balance:read', reviews: 'review:read' } as Record<string, string>)[parentKey]}` }, select: { id: true } });
+    await prisma.systemMenu.upsert({
+      where: { code: `permission:${permission}` },
+      update: { name, permission, parentId: parent?.id, order: 100, hidden: true, type: 'button', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${permission}`, name, permission, parentId: parent?.id, order: 100, hidden: true, type: 'button' },
+    });
+  }
+  const mallMenus = await prisma.systemMenu.findMany({ where: { OR: [{ id: mallMenu.id }, { parentId: mallMenu.id }, { parent: { parentId: mallMenu.id } }] }, select: { id: true } });
+  await prisma.tenantMenuGrant.createMany({ data: mallMenus.map((menu) => ({ tenantId: defaultTenant.id, systemMenuId: menu.id })), skipDuplicates: true });
+
+  const activePlanMenus = await prisma.systemMenu.findMany({
+    where: { deletedAt: null, isEnabled: true },
+    select: { id: true, parentId: true, defaultGranted: true },
+  });
+  const activePlanMenuById = new Map(activePlanMenus.map((menu) => [menu.id, menu]));
+  const defaultPlanMenuIds = new Set<number>();
+  for (const menu of activePlanMenus.filter((item) => item.defaultGranted)) {
+    let current: { id: number; parentId: number | null } | undefined = menu;
+    while (current) {
+      defaultPlanMenuIds.add(current.id);
+      current = current.parentId ? activePlanMenuById.get(current.parentId) : undefined;
+    }
+  }
+  await prisma.saasPlanMenuGrant.createMany({
+    data: [freePlan.id, proPlan.id].flatMap((planId) => (
+      [...defaultPlanMenuIds].map((systemMenuId) => ({ planId, systemMenuId }))
+    )),
+    skipDuplicates: true,
+  });
+
   console.log('✅ 默认租户已开通全部系统功能，管理员在租户上限内自动拥有权限');
+  console.log('✅ 默认套餐功能目录已同步，新租户将按套餐开通菜单');
   console.log('');
   console.log('🎉 初始化完成！');
   console.log('   登录账号: admin');

@@ -95,10 +95,14 @@ release_tag="${IMAGE_TAG:-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M%S)
 [[ "$release_tag" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || fail "Invalid release image tag: $release_tag"
 previous_tag="$(cat "$deploy_state_dir/current-release" 2>/dev/null || true)"
 
+echo "Validating production Compose configuration and required server .env values."
+compose_for_tag "$release_tag" config >/dev/null
+
 echo "Building application release $release_tag from $target_ref."
 compose_for_tag "$release_tag" build backend frontend
 compose_for_tag "$release_tag" up -d db redis minio
 compose_for_tag "$release_tag" run --rm backend npx prisma migrate deploy
+compose_for_tag "$release_tag" run --rm backend npx prisma db seed
 compose_for_tag "$release_tag" up -d --no-build --remove-orphans
 
 if ! wait_for_health 20 3; then

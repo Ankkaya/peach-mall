@@ -1,0 +1,9 @@
+import { readFileSync } from 'node:fs'; import { join } from 'node:path';
+import { TENANT_SCOPED_MODELS } from './tenant-prisma.extension'; import { TENANT_RELATION_POLICY_MODELS } from './tenant-relation-policy';
+const MODELS = ['Order','OrderItem','Shipment','ShipmentItem','SaleReturn','SaleReturnItem','Payment','PaymentRefund','PrintTemplate','Printer','PrinterConfig'] as const;
+describe('fulfillment tenant schema', () => {
+ const schema=readFileSync(join(process.cwd(),'prisma/schema.prisma'),'utf8'); const migration=readFileSync(join(process.cwd(),'prisma/migrations/20260827010000_add_fulfillment_payments_printing/migration.sql'),'utf8');
+ it.each(MODELS)('%s is tenant owned and guarded', model => { const block=schema.match(new RegExp(`model\\s+${model}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1]??''; expect(block).toMatch(/tenantId\s+Int\b/); expect(block).toContain('@@unique([tenantId, id])'); expect(TENANT_SCOPED_MODELS).toContain(model); expect(TENANT_RELATION_POLICY_MODELS).toContain(model); expect(migration).toContain(`CREATE TABLE "${model}"`); });
+ it('enforces tenant-composite fulfillment and printing relations', () => { for(const name of ['Order_tenantId_customerId_fkey','ShipmentItem_tenantId_orderItemId_fkey','SaleReturnItem_tenantId_shipmentItemId_fkey','PaymentRefund_tenantId_paymentId_fkey','PrinterConfig_tenantId_templateId_fkey']) expect(migration).toMatch(new RegExp(`${name}[\\s\\S]*?FOREIGN KEY\\(\\"tenantId\\"`)); });
+ it('uses unpredictable callback identities and database amount bounds', () => { expect(schema).toMatch(/callbackToken\s+String\s+@unique/g); expect(migration).toContain('Payment_callbackToken_key'); expect(migration).toContain('PaymentRefund_callbackToken_key'); expect(migration).toContain('PaymentRefund_amount_check'); expect(migration).toContain('Order_amount_check'); });
+});

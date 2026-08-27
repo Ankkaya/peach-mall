@@ -2,6 +2,7 @@ const BYTES_PER_MB = 1024 * 1024;
 
 type PlanLike = {
   storageLimitBytes?: bigint | number | null;
+  menuGrants?: Array<{ systemMenuId: number }>;
 };
 
 type SubscriptionLike = {
@@ -26,10 +27,14 @@ export function bytesToMb(value?: bigint | number | null): number | null {
 }
 
 export function toPlanVo<T extends PlanLike>(plan: T) {
+  const { menuGrants, ...rest } = plan;
   return {
-    ...plan,
+    ...rest,
     storageLimitBytes: plan.storageLimitBytes?.toString?.() ?? (plan.storageLimitBytes ?? null),
     storageLimitMb: bytesToMb(plan.storageLimitBytes),
+    ...(menuGrants
+      ? { menuIds: menuGrants.map((grant) => grant.systemMenuId).sort((a, b) => a - b) }
+      : {}),
   };
 }
 

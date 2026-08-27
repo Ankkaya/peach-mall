@@ -28,11 +28,11 @@ DNS 将业务域名的 A/AAAA 记录指向服务器。TLS 证书在宿主机或�
 ```bash
 umask 077
 openssl rand -base64 36 # DB_PASSWORD、REDIS_PASSWORD、MINIO_ROOT_PASSWORD
-openssl rand -base64 48 # JWT_SECRET、JWT_REFRESH_SECRET、LOG_EXPORT_DOWNLOAD_SECRET
+openssl rand -base64 48 # FILE_PROXY_SIGNING_SECRET、JWT_SECRET、JWT_REFRESH_SECRET、LOG_EXPORT_DOWNLOAD_SECRET
 openssl rand -hex 32    # INTERNAL_METRICS_TOKEN、GRAFANA_WEBHOOK_TOKEN
 ```
 
-生产 core `.env` 至少包含 `DB_PASSWORD`、`DATABASE_URL`、`REDIS_PASSWORD`、`FILE_BASE_URL`、`JWT_SECRET`、`JWT_REFRESH_SECRET`、`TENANCY_MODE`、`DEFAULT_TENANT_ID`（single 模式）、`MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`MINIO_BUCKET_NAME` 和 `CORS_ORIGINS`。
+生产 core `.env` 至少包含 `DB_PASSWORD`、`DATABASE_URL`、`REDIS_PASSWORD`、`FILE_BASE_URL`、`FILE_PROXY_SIGNING_SECRET`、`JWT_SECRET`、`JWT_REFRESH_SECRET`、`TENANCY_MODE`、`DEFAULT_TENANT_ID`（single 模式）、`MINIO_ROOT_USER`、`MINIO_ROOT_PASSWORD`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、`MINIO_BUCKET_NAME` 和 `CORS_ORIGINS`。`FILE_PROXY_SIGNING_SECRET` 必须至少 32 个字符并在发布之间保持稳定；迁移作业必须使用同一值。轮换该密钥会让数据库中已有的签名文件 URL 失效，因此只能配合 URL 重签名迁移执行。
 
 只有 full 覆盖文件要求 `GRAFANA_ADMIN_USER`、`GRAFANA_ADMIN_PASSWORD`、`GRAFANA_DOMAIN`、`PUBLIC_BASE_URL`、`FARO_ALLOWED_ORIGINS`、`INTERNAL_METRICS_TOKEN`、`GRAFANA_WEBHOOK_TOKEN`、`LOG_EXPORT_DOWNLOAD_SECRET`、`OTEL_ENABLED` 和 `OTEL_EXPORTER_OTLP_ENDPOINT`。`OBSERVABILITY_MODE` 与 `VITE_OBSERVABILITY_MODE` 只接受 `basic` 或 `full`；Compose 覆盖文件会设置正确值。每个敏感值都应为随机、互不相同的生产值。
 
@@ -65,6 +65,8 @@ staging full 使用：
 ```bash
 docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.staging.yaml -f docker-compose.observability.staging.yaml up -d --build
 ```
+
+staging/production 工作流只从 GitHub Environment 读取 SSH 连接信息；应用配置保存在部署机受限权限的 `.env`。发布脚本会在构建和数据库迁移前运行 `docker compose ... config`，缺少 `FILE_PROXY_SIGNING_SECRET` 等必填值时立即终止。
 
 迁移顺序固定为：备份 PostgreSQL → 拉取并校验镜像 → 启动 db/redis/minio → `prisma migrate deploy` → `prisma:seed`（仅初始化/幂等种子）→ 启动全部服务 → 健康与权限冒烟。迁移是前向、追加式；不要在生产执行 `migrate dev`。
 

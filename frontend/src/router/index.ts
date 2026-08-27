@@ -15,6 +15,61 @@ const router = createRouter({
       meta: { public: true }
     },
     {
+      path: '/catalog',
+      component: () => import('@/views/layout/index.vue'),
+      redirect: '/catalog/products',
+      meta: { title: '商品中心' },
+      children: [
+        { path: 'products', name: 'catalog-products', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品管理', permission: 'product:read' } },
+        { path: 'units', name: 'catalog-units', component: () => import('@/views/catalog/resource.vue'), meta: { title: '计量单位', permission: 'unit:read' } },
+        { path: 'categories', name: 'catalog-categories', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品分类', permission: 'category:read' } },
+        { path: 'brands', name: 'catalog-brands', component: () => import('@/views/catalog/resource.vue'), meta: { title: '品牌管理', permission: 'brand:read' } },
+        { path: 'warehouses', name: 'catalog-warehouses', component: () => import('@/views/catalog/resource.vue'), meta: { title: '仓库管理', permission: 'warehouse:read' } },
+        { path: 'suppliers', name: 'catalog-suppliers', component: () => import('@/views/catalog/resource.vue'), meta: { title: '供应商', permission: 'supplier:read' } },
+        { path: 'customers', name: 'catalog-customers', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商城客户', permission: 'customer:read' } },
+        { path: 'banners', name: 'catalog-banners', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商城轮播', permission: 'banner:read' } },
+        { path: 'hot-searches', name: 'catalog-mall-hot-searches', component: () => import('@/views/catalog/resource.vue'), meta: { title: '热门搜索', permission: 'mall-hot-search:read' } },
+      ]
+    },
+    {
+      path: '/supply', component: () => import('@/views/layout/index.vue'), redirect: '/supply/inventories', meta: { title: '库存与采购' },
+      children: [
+        { path: 'inventories', name: 'catalog-inventories', component: () => import('@/views/catalog/resource.vue'), meta: { title: '库存余额', permission: 'inventory:read' } },
+        { path: 'inventory-logs', name: 'catalog-inventory-logs', component: () => import('@/views/catalog/resource.vue'), meta: { title: '库存流水', permission: 'inventory:read' } },
+        { path: 'purchases', name: 'catalog-purchases', component: () => import('@/views/catalog/resource.vue'), meta: { title: '采购单', permission: 'purchase:read' } },
+        { path: 'purchase-receipts', name: 'catalog-purchase-receipts', component: () => import('@/views/catalog/resource.vue'), meta: { title: '采购入库', permission: 'purchase-receipt:read' } },
+        { path: 'purchase-returns', name: 'catalog-purchase-returns', component: () => import('@/views/catalog/resource.vue'), meta: { title: '采购退货', permission: 'purchase-return:read' } },
+        { path: 'transfers', name: 'catalog-transfers', component: () => import('@/views/catalog/resource.vue'), meta: { title: '库存调拨', permission: 'transfer:read' } },
+        { path: 'adjustments', name: 'catalog-adjustments', component: () => import('@/views/catalog/resource.vue'), meta: { title: '库存盘点', permission: 'adjustment:read' } },
+      ]
+    },
+    {
+      path: '/mall-admin', component: () => import('@/views/layout/index.vue'), redirect: '/mall-admin/coupons', meta: { title: '商城营销' },
+      children: [
+        { path: 'coupons', name: 'mall-admin-coupons', component: () => import('@/views/catalog/resource.vue'), meta: { title: '优惠券', permission: 'coupon:read' } },
+        { path: 'coupon-exchange-codes', name: 'mall-admin-coupon-exchange-codes', component: () => import('@/views/catalog/resource.vue'), meta: { title: '优惠券兑换码', permission: 'coupon:read' } },
+        { path: 'coupon-receives', name: 'mall-admin-coupon-receives', component: () => import('@/views/catalog/resource.vue'), meta: { title: '领券记录', permission: 'coupon:read' } },
+        { path: 'balance-accounts', name: 'mall-admin-balance-accounts', component: () => import('@/views/catalog/resource.vue'), meta: { title: '客户余额', permission: 'balance:read' } },
+        { path: 'recharge-packages', name: 'mall-admin-recharge-packages', component: () => import('@/views/catalog/resource.vue'), meta: { title: '充值套餐', permission: 'recharge-package:read' } },
+        { path: 'recharge-activities', name: 'mall-admin-recharge-activities', component: () => import('@/views/catalog/resource.vue'), meta: { title: '充值活动', permission: 'recharge-activity:read' } },
+        { path: 'recharge-orders', name: 'mall-admin-recharge-orders', component: () => import('@/views/catalog/resource.vue'), meta: { title: '充值订单', permission: 'balance:read' } },
+        { path: 'reviews', name: 'mall-admin-reviews', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品评价', permission: 'review:read' } },
+      ]
+    },
+    {
+      path: '/sales', component: () => import('@/views/layout/index.vue'), redirect: '/sales/orders', meta: { title: '销售履约' },
+      children: [
+        { path: 'orders', name: 'sales-orders', component: () => import('@/views/catalog/resource.vue'), meta: { title: '销售订单', permission: 'order:read' } },
+        { path: 'shipments', name: 'sales-shipments', component: () => import('@/views/catalog/resource.vue'), meta: { title: '发货管理', permission: 'shipment:read' } },
+        { path: 'sale-returns', name: 'sales-sale-returns', component: () => import('@/views/catalog/resource.vue'), meta: { title: '销售退货', permission: 'sale-return:read' } },
+        { path: 'payments', name: 'sales-payments', component: () => import('@/views/catalog/resource.vue'), meta: { title: '支付记录', permission: 'payment:read' } },
+        { path: 'payment-refunds', name: 'sales-payment-refunds', component: () => import('@/views/catalog/resource.vue'), meta: { title: '退款记录', permission: 'payment-refund:read' } },
+        { path: 'print-templates', name: 'sales-print-templates', component: () => import('@/views/catalog/resource.vue'), meta: { title: '打印模板', permission: 'print-template:read' } },
+        { path: 'printers', name: 'sales-printers', component: () => import('@/views/catalog/resource.vue'), meta: { title: '打印机', permission: 'printer:read' } },
+        { path: 'printer-configs', name: 'sales-printer-configs', component: () => import('@/views/catalog/resource.vue'), meta: { title: '打印配置', permission: 'printer-config:read' } },
+      ]
+    },
+    {
       path: '/platform/login',
       name: 'platform-login',
       component: () => import('@/views/platform/login/index.vue'),

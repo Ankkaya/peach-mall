@@ -89,6 +89,7 @@ test('documents production deployment, public addresses, secrets, migration, pro
     assert.ok(deployment.includes(term), `deployment guide missing ${term}`)
   }
   for (const envName of ['DB_PASSWORD', 'DATABASE_URL', 'REDIS_PASSWORD', 'FILE_BASE_URL',
+    'FILE_PROXY_SIGNING_SECRET',
     'JWT_SECRET', 'JWT_REFRESH_SECRET', 'TENANCY_MODE', 'MINIO_ROOT_USER',
     'MINIO_ROOT_PASSWORD', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_BUCKET_NAME',
     'OTEL_ENABLED', 'OTEL_EXPORTER_OTLP_ENDPOINT', 'INTERNAL_METRICS_TOKEN',

@@ -2,17 +2,32 @@ import { SaasPlansService } from './saas-plans.service';
 
 describe('SaasPlansService', () => {
   function createService() {
+    const saasPlan = {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockImplementation(({ data }) => Promise.resolve({
+        id: 1,
+        ...data,
+        storageLimitBytes: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })),
+    };
+    const saasPlanMenuGrant = {
+      createMany: jest.fn().mockResolvedValue({ count: 2 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
+    };
     const prisma = {
-      saasPlan: {
-        findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockImplementation(({ data }) => Promise.resolve({
-          id: 1,
-          ...data,
-          storageLimitBytes: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })),
+      saasPlan,
+      saasPlanMenuGrant,
+      systemMenu: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 10, parentId: null, defaultGranted: false },
+          { id: 11, parentId: 10, defaultGranted: true },
+          { id: 12, parentId: 10, defaultGranted: false },
+        ]),
       },
+      runInTransaction: jest.fn((callback) => callback({ saasPlan, saasPlanMenuGrant })),
     };
     const service = new SaasPlansService(prisma as any);
 
@@ -52,5 +67,35 @@ describe('SaasPlansService', () => {
         featureFlags: expect.anything(),
       }),
     });
+  });
+
+  it('stores only the selected active menu closure as the plan feature ceiling', async () => {
+    const { service, prisma } = createService();
+
+    const plan = await service.create({
+      name: '受限套餐',
+      durationDays: 30,
+      menuIds: [12],
+    });
+
+    expect(prisma.saasPlanMenuGrant.createMany).toHaveBeenCalledWith({
+      data: [
+        { planId: 1, systemMenuId: 10 },
+        { planId: 1, systemMenuId: 12 },
+      ],
+      skipDuplicates: true,
+    });
+    expect(plan).toEqual(expect.objectContaining({ menuIds: [10, 12] }));
+  });
+
+  it('rejects inactive or unknown menu IDs before creating a plan', async () => {
+    const { service, prisma } = createService();
+
+    await expect(service.create({
+      name: '非法套餐',
+      durationDays: 30,
+      menuIds: [999],
+    })).rejects.toThrow('不存在或已停用');
+    expect(prisma.saasPlan.create).not.toHaveBeenCalled();
   });
 });

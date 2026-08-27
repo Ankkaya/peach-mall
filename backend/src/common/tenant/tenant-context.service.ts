@@ -13,7 +13,17 @@ export class TenantContextService {
   private readonly storage = new AsyncLocalStorage<TenantContext>();
 
   run<T>(context: TenantContext, callback: () => T): T {
-    return this.storage.run(context, callback);
+    return this.storage.run(context, () => {
+      const result = callback();
+      // PrismaPromise and some queue clients are lazy thenables: merely
+      // returning them from AsyncLocalStorage.run does not start their work.
+      // Assimilate the thenable while the tenant store is still active so its
+      // deferred query cannot execute after the context has already ended.
+      if (isThenable(result)) {
+        return new Promise((resolve, reject) => result.then(resolve, reject)) as T;
+      }
+      return result;
+    });
   }
 
   getTenantId(): number | undefined {
@@ -42,4 +52,9 @@ export class TenantContextService {
 
     return tenantId;
   }
+}
+
+function isThenable<T>(value: T): value is T & PromiseLike<Awaited<T>> {
+  return (typeof value === 'object' && value !== null || typeof value === 'function')
+    && typeof (value as { then?: unknown }).then === 'function';
 }

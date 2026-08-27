@@ -52,6 +52,7 @@ const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
   { title: '价格', key: 'priceCents', render: row => `¥${(row.priceCents / 100).toFixed(2)}` },
   { title: '用户上限', key: 'userLimit', render: row => formatLimit(row.userLimit, '人') },
   { title: '存储上限', key: 'storageLimitMb', render: row => formatLimit(row.storageLimitMb, 'MB') },
+  { title: '功能数', key: 'menuIds', render: row => `${row.menuIds?.length ?? 0}项` },
   { title: '订阅天数', key: 'durationDays', render: row => formatLimit(row.durationDays, '天') },
   createDefaultHiddenColumn({ title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' }),
   createActionColumn<SaasPlan>({ title: '操作', key: 'actions', render: row => {

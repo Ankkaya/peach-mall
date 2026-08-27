@@ -1,0 +1,13 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { mallApi, requestWechatPayment } from '../../api'
+import { go, money, notify, routeQuery } from '../../platform'
+const order = ref<any | null>(null)
+async function load() { try { order.value = await mallApi.order(Number(routeQuery().id)) } catch (error) { notify(error instanceof Error ? error.message : '订单加载失败', 'error') } }
+async function pay(method: 'WECHAT' | 'BALANCE') { try { const result = await mallApi.payOrder(order.value.id, method); if (result.payParameters) await requestWechatPayment(result.payParameters); await load(); notify('支付成功', 'success') } catch (error) { notify(error instanceof Error ? error.message : '支付失败', 'error') } }
+async function receive() { try { order.value = await mallApi.receiveOrder(order.value.id); notify('已确认收货', 'success') } catch (error) { notify(error instanceof Error ? error.message : '操作失败', 'error') } }
+async function cancel() { try { await mallApi.cancelOrder(order.value.id); await load(); notify('订单已取消', 'success') } catch (error) { notify(error instanceof Error ? error.message : '操作失败', 'error') } }
+load()
+</script>
+<template><view v-if="order" class="page"><view class="panel"><text class="state">{{ order.status }}</text><text class="muted">订单号：{{ order.orderNo }}</text></view><view class="panel address"><text>{{ order.receiverName }} {{ order.receiverPhone }}</text><text class="muted">{{ order.receiverAddress }}</text></view><view class="panel"><view v-for="item in order.items" :key="item.id" class="row line"><text>{{ item.sku?.product?.name || '商品' }} × {{ item.quantity }}</text><text>¥{{ money(item.amount) }}</text></view><view class="row final"><text>实付金额</text><text class="price">¥{{ money(order.payable) }}</text></view></view><view class="actions"><button v-if="order.status === 'PENDING'" @click="pay('WECHAT')">微信支付</button><button v-if="order.status === 'PENDING'" @click="pay('BALANCE')">余额支付</button><button v-if="order.status === 'SHIPPED'" class="primary" @click="receive">确认收货</button><button v-if="order.status === 'PENDING'" @click="cancel">取消订单</button><button v-if="order.status === 'COMPLETED'" class="primary" @click="go('/pages/review/index', { orderId: order.id })">去评价</button></view></view><view v-else class="empty">订单不存在</view></template>
+<style scoped>.state { display: block; margin-bottom: 14rpx; color: #ef8b55; font-size: 36rpx; font-weight: 700; }.address text { display: block; line-height: 1.8; }.line { padding: 18rpx 0; border-bottom: 1rpx solid #f0f2f5; }.final { padding-top: 22rpx; }.price { color: #e85b42; font-size: 36rpx; font-weight: 700; }.actions { display: flex; flex-wrap: wrap; gap: 16rpx; }.actions button { margin: 0; }.actions .primary { color: #fff; background: #ef8b55; }</style>

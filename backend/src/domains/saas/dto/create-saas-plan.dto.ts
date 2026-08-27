@@ -1,5 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import {
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class CreateSaasPlanDto {
   @ApiProperty({ example: '专业版', description: '套餐名称' })
@@ -51,4 +60,15 @@ export class CreateSaasPlanDto {
   @Min(0)
   @IsOptional()
   sort?: number;
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description: '套餐允许的新租户功能菜单 ID；省略时使用平台默认开通目录',
+  })
+  @IsArray()
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @IsOptional()
+  menuIds?: number[];
 }

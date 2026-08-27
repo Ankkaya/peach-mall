@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { Readable } from 'node:stream';
 import { MinioController } from './minio.controller';
 
 describe('MinioController quota enforcement', () => {
@@ -23,6 +24,11 @@ describe('MinioController quota enforcement', () => {
           etag: 'etag',
         },
       ]),
+      verifyStoredFileProxySignature: jest.fn().mockReturnValue(true),
+      getFileStream: jest.fn().mockResolvedValue({
+        stream: Readable.from(Buffer.from('file')),
+        contentType: 'image/png',
+      }),
     };
     const prisma = {
       requireTenantId: jest.fn().mockReturnValue(1),
@@ -68,5 +74,32 @@ describe('MinioController quota enforcement', () => {
     await controller.uploadFiles([file, { ...file, size: 2048 }], 'users', { user: { userId: 1 } });
 
     expect(quota.assertCanUploadBytes).toHaveBeenCalledWith(3072);
+  });
+
+  it('streams a public tenant file only after verifying its proxy signature', async () => {
+    const { controller, minioService } = createController();
+    const response = { setHeader: jest.fn() };
+
+    await controller.previewFile('tenants/1/products/apple.png', 'signed', response);
+
+    expect(minioService.verifyStoredFileProxySignature).toHaveBeenCalledWith(
+      'tenants/1/products/apple.png',
+      'signed',
+    );
+    expect(minioService.getFileStream).toHaveBeenCalledWith(
+      'tenants/1/products/apple.png',
+    );
+  });
+
+  it('rejects unsigned object access before reading MinIO', async () => {
+    const { controller, minioService } = createController();
+    minioService.verifyStoredFileProxySignature.mockReturnValueOnce(false);
+
+    await expect(controller.previewFile(
+      'log-archives/prod/TENANT/1/operation/2026/01/private.gz',
+      '',
+      { setHeader: jest.fn() },
+    )).rejects.toThrow('文件访问签名无效');
+    expect(minioService.getFileStream).not.toHaveBeenCalled();
   });
 });

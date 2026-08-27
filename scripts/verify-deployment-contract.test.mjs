@@ -22,10 +22,25 @@ test('production deployment records state only after health and restores previou
   const script = read('scripts/deploy-production.sh')
   assert.match(script, /previous_tag=.*current-release/)
   assert.match(script, /compose_for_tag .* build backend frontend/)
+  assert.match(script, /compose_for_tag .* config >\/dev\/null/)
   assert.match(script, /prisma migrate deploy/)
+  assert.match(script, /prisma migrate deploy[\s\S]*prisma db seed[\s\S]*up -d --no-build --remove-orphans/)
   assert.match(script, /--no-build --no-deps backend frontend/)
   assert.ok(script.lastIndexOf('wait_for_health') < script.lastIndexOf('write_state "$state_file"'))
   assert.doesNotMatch(script, /down\s+-v|down\s+--volumes/)
+})
+
+test('staging and production fail before deployment when the stable file proxy secret is absent', () => {
+  for (const path of ['docker-compose.staging.yaml', 'docker-compose.production.yaml']) {
+    assert.match(
+      read(path),
+      /FILE_PROXY_SIGNING_SECRET:\s*\$\{FILE_PROXY_SIGNING_SECRET:\?[^}]+\}/,
+      `${path} must require FILE_PROXY_SIGNING_SECRET`,
+    )
+  }
+
+  const stagingWorkflow = read('.github/workflows/deploy-staging.yml')
+  assert.match(stagingWorkflow, /docker compose .*docker-compose\.staging\.yaml config > \/dev\/null/)
 })
 
 test('manual rollback validates images and never rebuilds or deletes dependencies', () => {
@@ -56,6 +71,7 @@ test('CI applies migrations and runs PostgreSQL tenant isolation explicitly', ()
   assert.doesNotMatch(workflow, /prisma db push/)
   assert.match(workflow, /tenant-isolation\.integration\.spec\.ts/)
   assert.match(workflow, /CI:\s*"true"/)
+  assert.match(workflow, /pnpm type-check[\s\S]*pnpm lint[\s\S]*pnpm build:weixin:compile/)
 
   const backendManifest = JSON.parse(read('backend/package.json'))
   assert.equal(

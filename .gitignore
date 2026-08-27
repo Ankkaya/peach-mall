@@ -12,6 +12,7 @@ frontend/dist/
 package-lock.json
 yarn.lock
 backend/prisma/exports/*.sql
+migration-artifacts/
 
 # 环境变量文件 — 仅保留 .env.development/.env.staging/.env.production 作为模板提交
 # 个人本地配置不提交

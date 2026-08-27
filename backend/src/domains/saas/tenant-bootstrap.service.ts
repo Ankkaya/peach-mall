@@ -50,6 +50,7 @@ export class TenantBootstrapService {
   async createTenant(dto: CreateTenantDto) {
     const plan = await this.prisma.saasPlan.findFirst({
       where: { id: dto.planId, deletedAt: null, isEnabled: true },
+      include: { menuGrants: { select: { systemMenuId: true } } },
     });
     if (!plan) {
       throw new NotFoundException('套餐不存在或已停用');
@@ -60,7 +61,12 @@ export class TenantBootstrapService {
     });
     const activeMenuById = new Map(activeMenus.map((menu) => [menu.id, menu]));
     const defaultMenuIds = new Set<number>();
-    for (const menu of activeMenus.filter((item) => item.defaultGranted)) {
+    const planMenuIds = Array.isArray(plan.menuGrants)
+      ? new Set(plan.menuGrants.map((grant) => grant.systemMenuId))
+      : null;
+    for (const menu of activeMenus.filter((item) => (
+      planMenuIds ? planMenuIds.has(item.id) : item.defaultGranted
+    ))) {
       let current: { id: number; parentId: number | null } | undefined = menu;
       while (current) {
         defaultMenuIds.add(current.id);
@@ -81,6 +87,7 @@ export class TenantBootstrapService {
           'DictionaryType',
           'DictionaryItem',
           'SystemSetting',
+          'Warehouse',
         ],
       },
       async (client) => {
@@ -187,6 +194,15 @@ export class TenantBootstrapService {
 
     await this.seedDictionaries(tx, tenantId);
     await this.seedSystemSettings(tx, tenantId);
+    await tx.warehouse.create({
+      data: {
+        tenantId,
+        name: '默认仓库',
+        code: 'DEFAULT',
+        isDefault: true,
+        isEnabled: true,
+      },
+    });
   }
 
   private async seedDictionaries(tx: PlatformTenantBypassTransactionClient, tenantId: number) {

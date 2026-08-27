@@ -26,6 +26,10 @@ import {
   type ObservabilityMode,
 } from './common/observability/observability-mode';
 import { ObservabilityHttpModule } from './common/observability/observability-http.module';
+import { CatalogModule } from './domains/catalog/catalog.module';
+import { InventoryModule } from './domains/inventory/inventory.module';
+import { FulfillmentModule } from './domains/fulfillment/fulfillment.module';
+import { MallModule } from './applications/mall/mall.module';
 
 export function optionalObservabilityImports(mode: ObservabilityMode) {
   return mode === 'full' ? [ObservabilityHttpModule] : [];
@@ -53,6 +57,10 @@ export function optionalObservabilityImports(mode: ObservabilityMode) {
     SystemSettingsModule,
     SystemLogsModule,
     UploadRecordsModule,
+    CatalogModule,
+    InventoryModule,
+    FulfillmentModule,
+    MallModule,
   ],
   controllers: [AppController],
 })

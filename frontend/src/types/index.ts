@@ -68,6 +68,7 @@ export interface SaasPlan {
   durationDays: number
   isEnabled: boolean
   sort: number
+  menuIds: number[]
   createdAt: string
   updatedAt: string
 }
@@ -113,6 +114,7 @@ export interface CreateSaasPlanDto {
   durationDays: number
   isEnabled?: boolean
   sort?: number
+  menuIds?: number[]
 }
 
 export interface UpdateSaasPlanDto extends Partial<CreateSaasPlanDto> {}
