@@ -13,10 +13,21 @@ import { SaasTenantsService } from './saas-tenants.service';
 import { SaasSubscriptionsService } from './saas-subscriptions.service';
 import { TenantBootstrapService } from './tenant-bootstrap.service';
 import { TenantAdminsService } from './tenant-admins.service';
+import { PlatformDashboardController } from './platform-dashboard.controller';
+import { PlatformDashboardService } from './platform-dashboard.service';
+import { PlatformSettingsController } from './platform-settings.controller';
+import { PlatformSettingsService } from './platform-settings.service';
 
 @Module({
   imports: [PlatformAuthModule, IconAssetsModule, QuotaModule],
-  controllers: [SaasPlansController, SaasMenusController, SaasTenantsController, SaasSubscriptionsController],
+  controllers: [
+    PlatformDashboardController,
+    PlatformSettingsController,
+    SaasPlansController,
+    SaasMenusController,
+    SaasTenantsController,
+    SaasSubscriptionsController,
+  ],
   providers: [
     TenantAccessService,
     SaasPlansService,
@@ -25,6 +36,8 @@ import { TenantAdminsService } from './tenant-admins.service';
     SaasSubscriptionsService,
     TenantBootstrapService,
     TenantAdminsService,
+    PlatformDashboardService,
+    PlatformSettingsService,
   ],
   exports: [QuotaModule, TenantAccessService],
 })

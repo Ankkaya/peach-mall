@@ -54,7 +54,7 @@ export type PlatformAuditedTenantBypassTransactionClient =
 
 export type PlatformTransactionClient = Pick<
   Prisma.TransactionClient,
-  'platformUser' | 'auditOutbox' | 'saasPlan' | 'saasPlanMenuGrant'
+  'platformUser' | 'platformSetting' | 'auditOutbox' | 'saasPlan' | 'saasPlanMenuGrant'
 >;
 
 export type PlatformLogRestoreTransactionClient = Pick<
@@ -90,6 +90,10 @@ export class PlatformPrismaService {
 
   get platformUser() {
     return this.prisma.platformUser;
+  }
+
+  get platformSetting() {
+    return this.prisma.platformSetting;
   }
 
   get saasPlan() {
@@ -165,6 +169,7 @@ export class PlatformPrismaService {
   ): Promise<T> {
     return this.prisma.$transaction((transaction) => callback({
       platformUser: transaction.platformUser,
+      platformSetting: transaction.platformSetting,
       auditOutbox: transaction.auditOutbox,
       saasPlan: transaction.saasPlan,
       saasPlanMenuGrant: transaction.saasPlanMenuGrant,

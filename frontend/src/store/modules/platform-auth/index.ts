@@ -14,6 +14,7 @@ import {
 } from '@/utils/platform-auth'
 import { hasPlatformPermission } from '@/utils/platform-permissions'
 import { encryptPlatformPassword } from '@/utils/crypto'
+import { useTabStore } from '@/store/modules/tab'
 
 export const usePlatformAuthStore = defineStore('platform-auth', () => {
   const token = ref(getPlatformAuthToken())
@@ -55,6 +56,7 @@ export const usePlatformAuthStore = defineStore('platform-auth', () => {
   }
 
   const clearSession = () => {
+    useTabStore().clearWorkspace('platform')
     token.value = ''
     user.value = null
     clearPlatformAuthToken()

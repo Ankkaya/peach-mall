@@ -4,6 +4,7 @@ import { APP_TITLE } from '@/constants/app'
 import { OBSERVABILITY_MODE } from '@/observability/observability-mode'
 import { systemLogParentRoute, systemLogRoutes } from './system-log-routes'
 import { findFirstPlatformHome, platformLogRoutes } from './platform-log-routes'
+import { finishRouteProgress, startRouteProgress } from '@/utils/nprogress'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -18,9 +19,9 @@ const router = createRouter({
       path: '/catalog',
       component: () => import('@/views/layout/index.vue'),
       redirect: '/catalog/products',
-      meta: { title: '商品中心' },
+      meta: { title: '商品主数据' },
       children: [
-        { path: 'products', name: 'catalog-products', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品管理', permission: 'product:read' } },
+        { path: 'products', name: 'catalog-products', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品主数据', permission: 'product:read' } },
         { path: 'units', name: 'catalog-units', component: () => import('@/views/catalog/resource.vue'), meta: { title: '计量单位', permission: 'unit:read' } },
         { path: 'categories', name: 'catalog-categories', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商品分类', permission: 'category:read' } },
         { path: 'brands', name: 'catalog-brands', component: () => import('@/views/catalog/resource.vue'), meta: { title: '品牌管理', permission: 'brand:read' } },
@@ -29,6 +30,15 @@ const router = createRouter({
         { path: 'customers', name: 'catalog-customers', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商城客户', permission: 'customer:read' } },
         { path: 'banners', name: 'catalog-banners', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商城轮播', permission: 'banner:read' } },
         { path: 'hot-searches', name: 'catalog-mall-hot-searches', component: () => import('@/views/catalog/resource.vue'), meta: { title: '热门搜索', permission: 'mall-hot-search:read' } },
+      ]
+    },
+    {
+      path: '/erp',
+      component: () => import('@/views/layout/index.vue'),
+      redirect: '/erp/products',
+      meta: { title: '进销存' },
+      children: [
+        { path: 'products', name: 'erp-products', component: () => import('@/views/catalog/resource.vue'), meta: { title: '进销存货品', permission: 'erp-product:read' } },
       ]
     },
     {
@@ -46,6 +56,7 @@ const router = createRouter({
     {
       path: '/mall-admin', component: () => import('@/views/layout/index.vue'), redirect: '/mall-admin/coupons', meta: { title: '商城营销' },
       children: [
+        { path: 'products', name: 'mall-admin-products', component: () => import('@/views/catalog/resource.vue'), meta: { title: '商城商品', permission: 'mall-product:read' } },
         { path: 'coupons', name: 'mall-admin-coupons', component: () => import('@/views/catalog/resource.vue'), meta: { title: '优惠券', permission: 'coupon:read' } },
         { path: 'coupon-exchange-codes', name: 'mall-admin-coupon-exchange-codes', component: () => import('@/views/catalog/resource.vue'), meta: { title: '优惠券兑换码', permission: 'coupon:read' } },
         { path: 'coupon-receives', name: 'mall-admin-coupon-receives', component: () => import('@/views/catalog/resource.vue'), meta: { title: '领券记录', permission: 'coupon:read' } },
@@ -149,9 +160,15 @@ const router = createRouter({
     {
       path: '/platform',
       component: () => import('@/views/platform/layout/index.vue'),
-      redirect: '/platform/tenants',
+      redirect: '/platform/dashboard',
       meta: { platform: true, title: '平台控制台' },
       children: [
+        {
+          path: 'dashboard',
+          name: 'platform-dashboard',
+          component: () => import('@/views/platform/dashboard/index.vue'),
+          meta: { platform: true, title: '平台总览' }
+        },
         {
           path: 'accounts',
           name: 'platform-accounts',
@@ -194,6 +211,7 @@ const router = createRouter({
 
 // 路由守卫
 router.beforeEach(async (to, _from, next) => {
+  startRouteProgress()
   const authStore = useAuthStore()
   const platformAuthStore = usePlatformAuthStore()
 
@@ -227,7 +245,7 @@ router.beforeEach(async (to, _from, next) => {
       const fallback = findFirstPlatformHome(
         permission => platformAuthStore.hasPermission(permission),
         OBSERVABILITY_MODE,
-      )
+      ) ?? '/platform/dashboard'
       if (fallback && fallback !== to.path) {
         next({ path: fallback })
         return
@@ -264,8 +282,13 @@ router.beforeEach(async (to, _from, next) => {
 })
 
 router.afterEach((to) => {
+  finishRouteProgress()
   const title = to.meta.title as string | undefined
   document.title = title ? `${title} - ${APP_TITLE}` : APP_TITLE
+})
+
+router.onError(() => {
+  finishRouteProgress()
 })
 
 export default router

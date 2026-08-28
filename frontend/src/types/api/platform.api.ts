@@ -7,6 +7,7 @@ import type {
   SaasPlan,
   Tenant,
   TenantSubscription,
+  SubscriptionStatus,
   UpdateSaasPlanDto,
   UpdateMenuDto,
   UpdateTenantDto,
@@ -29,6 +30,43 @@ export namespace PlatformAuthApi {
 }
 
 export namespace PlatformSaasApi {
+  export interface DashboardOverview {
+    tenants: {
+      total: number
+      active: number
+      disabled: number
+      addedThisMonth: number
+    }
+    subscriptions: {
+      active: number
+      expiringSoon: number
+      expired: number
+      canceled: number
+    }
+    plans: Array<{
+      id: number
+      name: string
+      tenantCount: number
+    }>
+    platformAccounts: {
+      total: number
+      enabled: number
+    }
+    recentTenants: Array<{
+      id: number
+      name: string
+      code: string
+      isEnabled: boolean
+      createdAt: string
+      subscription?: {
+        status: SubscriptionStatus
+        expiresAt?: string | null
+        plan: { name: string }
+      } | null
+    }>
+    generatedAt: string
+  }
+
   export type TenantList = Tenant[]
   export type TenantDetail = Tenant
   export type CreateTenant = Tenant

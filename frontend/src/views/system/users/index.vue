@@ -23,6 +23,7 @@
       :set-checked-column-keys="setCheckedColumnKeys"
       :reset-column-settings="resetColumnSettings"
       :reload-after-delete="reloadAfterDelete"
+      :query-fields="queryFields"
       show-create
       create-label="新增用户"
       create-permission="system:user:create"
@@ -46,17 +47,19 @@
 </template>
 
 <script setup lang="ts">
-import { h, ref, type VNode } from 'vue'
+import { computed, h, onMounted, ref, type VNode } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
 import { NAvatar, NButton, NImage, NSpace, NTag, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
 import { batchDeleteUsers, deleteUser, getUsers } from '@/api/user'
+import { getRoles } from '@/api/roles'
 import BaseTable from '@/components/base/table/index.vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import { useTableOperate, type TableOperateType } from '@/composables/table/useTableOperate'
 import { useAuthStore } from '@/store'
 import type { User } from '@/types'
+import type { TableQueryField } from '@/types/table'
 import { exportExcel } from '@/utils/export'
 import { resolveFileUrl } from '@/utils/file-url'
 import { autoFitTableColumns, createActionColumn, createIndexColumn } from '@/utils/table'
@@ -78,6 +81,16 @@ const activeUser = ref<User | null>(null)
 const roleVisible = ref(false)
 const passwordVisible = ref(false)
 const batchDeleteLoading = ref(false)
+const roleOptions = ref<Array<{ label: string; value: number }>>([])
+type UserQuery = { keyword: string; isEnabled: boolean | null; roleId: number | null }
+const queryFields = computed<TableQueryField<UserQuery>[]>(() => [
+  { key: 'keyword', label: '关键词', type: 'input', placeholder: '用户名 / 姓名 / 邮箱' },
+  {
+    key: 'isEnabled', label: '账号状态', type: 'select', placeholder: '全部状态',
+    options: [{ label: '启用', value: true }, { label: '停用', value: false }],
+  },
+  { key: 'roleId', label: '角色', type: 'select', placeholder: '全部角色', options: roleOptions.value },
+])
 
 const formatDate = (date: string) => dayjs(date).format('YYYY-MM-DD HH:mm:ss')
 
@@ -108,6 +121,20 @@ const createColumns = (): DataTableColumns<User> => autoFitTableColumns([
   },
   { title: '邮箱', key: 'email', render: row => row.email || '-' },
   { title: '姓名', key: 'name', render: row => row.name || '-' },
+  {
+    title: '角色',
+    key: 'roles',
+    render: row => row.roles?.length
+      ? h(NSpace, { size: 4 }, { default: () => row.roles!.map(role => h(NTag, { size: 'small' }, { default: () => role.name })) })
+      : '-',
+  },
+  {
+    title: '状态',
+    key: 'isEnabled',
+    render: row => h(NTag, { type: row.isEnabled ? 'success' : 'error', size: 'small' }, {
+      default: () => row.isEnabled ? '启用' : '停用',
+    }),
+  },
   { title: '创建时间', key: 'createdAt', render: row => formatDate(row.createdAt) },
   createActionColumn<User>({
     title: '操作',
@@ -152,20 +179,36 @@ const {
   setCheckedColumnKeys,
   resetColumnSettings,
   reloadAfterDelete,
-} = useTable<User, Record<string, never>>({
+} = useTable<User, UserQuery>({
   key: 'system-users',
   mode: 'paged',
-  initialQuery: {},
+  initialQuery: { keyword: '', isEnabled: null, roleId: null },
   columns: createColumns,
   rowKey: 'id',
   pageSizes: [10, 20, 50, 100],
   fetch: async query => {
     const page = query.page ?? 1
     const pageSize = query.pageSize ?? 10
-    const result = await getUsers({ page, pageSize })
+    const result = await getUsers({
+      page,
+      pageSize,
+      keyword: query.keyword || undefined,
+      isEnabled: query.isEnabled ?? undefined,
+      roleId: query.roleId ?? undefined,
+    })
     return { list: result.items, total: result.total, page: result.page ?? page, pageSize: result.pageSize ?? pageSize }
   },
   onError: () => message.error('获取用户列表失败'),
+})
+
+onMounted(async () => {
+  if (!authStore.hasPermission('system:role:view')) return
+  try {
+    const roles = await getRoles()
+    roleOptions.value = roles.map(role => ({ label: role.name, value: role.id }))
+  } catch {
+    roleOptions.value = []
+  }
 })
 
 function openRole(user: User) {

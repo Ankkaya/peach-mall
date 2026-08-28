@@ -1,9 +1,12 @@
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
+
+export type TabScope = 'tenant' | 'platform'
 
 export interface Tab {
   key: string
+  path: string
   title: string
   name: string
   fixed?: boolean
@@ -11,221 +14,167 @@ export interface Tab {
   params?: Record<string, any>
 }
 
-export const useTabStore = defineStore('tab', () => {
-  // State
-  const tabs = ref<Tab[]>([
-    {
-      key: '/dashboard',
-      title: '首页',
-      name: 'dashboard',
-      fixed: true
-    }
-  ])
-  const activeTab = ref('/dashboard')
+interface WorkspaceConfig {
+  storageKey: string
+  fixedTab: Tab
+  accepts: (path: string) => boolean
+}
 
-  // Getters
-  const cachedViews = computed(() => {
-    // 返回需要缓存的组件名，排除需要刷新的
-    return tabs.value
-      .filter(tab => !tab.fixed && !excludeCache.value.includes(tab.name))
-      .map(tab => tab.name)
-      .filter(Boolean) as string[]
+const workspaceConfigs: Record<TabScope, WorkspaceConfig> = {
+  tenant: {
+    storageKey: 'tenant_workspace_tabs',
+    fixedTab: { key: '/dashboard', path: '/dashboard', title: '首页', name: 'dashboard', fixed: true },
+    accepts: path => path !== '/platform' && !path.startsWith('/platform/'),
+  },
+  platform: {
+    storageKey: 'platform_workspace_tabs',
+    fixedTab: {
+      key: '/platform/dashboard', path: '/platform/dashboard', title: '平台总览', name: 'platform-dashboard', fixed: true,
+    },
+    accepts: path => path === '/platform' || path.startsWith('/platform/'),
+  },
+}
+
+const createInitialTabs = (): Record<TabScope, Tab[]> => ({
+  tenant: [{ ...workspaceConfigs.tenant.fixedTab }],
+  platform: [{ ...workspaceConfigs.platform.fixedTab }],
+})
+
+export const useTabStore = defineStore('workspace-tabs', () => {
+  const tabs = ref<Record<TabScope, Tab[]>>(createInitialTabs())
+  const activeTabs = ref<Record<TabScope, string>>({
+    tenant: workspaceConfigs.tenant.fixedTab.key,
+    platform: workspaceConfigs.platform.fixedTab.key,
   })
+  const excludeCache = ref<Record<TabScope, string[]>>({ tenant: [], platform: [] })
+  const refreshRevisions = ref<Record<TabScope, Record<string, number>>>({ tenant: {}, platform: {} })
 
-  const fixedTabs = computed(() => tabs.value.filter(tab => tab.fixed))
-  const unfixedTabs = computed(() => tabs.value.filter(tab => !tab.fixed))
+  const tabsFor = (scope: TabScope) => tabs.value[scope]
+  const activeTabFor = (scope: TabScope) => activeTabs.value[scope]
+  const fixedTabsFor = (scope: TabScope) => tabs.value[scope].filter(tab => tab.fixed)
+  const unfixedTabsFor = (scope: TabScope) => tabs.value[scope].filter(tab => !tab.fixed)
+  const cachedViewsFor = (scope: TabScope) => tabs.value[scope]
+    .filter(tab => !excludeCache.value[scope].includes(tab.name))
+    .map(tab => tab.name)
+    .filter(Boolean)
+  const revisionFor = (scope: TabScope, key: string) => refreshRevisions.value[scope][key] ?? 0
 
-  // Actions
-  const addTab = (route: RouteLocationNormalized) => {
-    // 跳过隐藏路由（如 redirect）
-    if (route.meta?.hidden) {
-      return
+  const persist = (scope: TabScope) => {
+    try {
+      localStorage.setItem(workspaceConfigs[scope].storageKey, JSON.stringify(tabs.value[scope]))
+    } catch {
+      // Tabs remain available in memory when storage is unavailable.
     }
-
-    const key = route.fullPath
-    const title = (route.meta?.title as string) || '未命名'
-    const name = route.name as string
-
-    // 如果已存在，只更新激活状态
-    const existIndex = tabs.value.findIndex(tab => tab.key === key)
-    if (existIndex >= 0) {
-      activeTab.value = key
-      // 更新标题（可能动态变化）
-      if (tabs.value[existIndex].title !== title) {
-        tabs.value[existIndex].title = title
-      }
-      return
-    }
-
-    // 添加新标签
-    tabs.value.push({
-      key,
-      title,
-      name,
-      fixed: route.path === '/dashboard',
-      query: { ...route.query },
-      params: { ...route.params }
-    })
-    activeTab.value = key
   }
 
-  const removeTab = (key: string) => {
-    const index = tabs.value.findIndex(tab => tab.key === key)
+  const restoreTabs = (scope: TabScope) => {
+    const config = workspaceConfigs[scope]
+    try {
+      const saved = localStorage.getItem(config.storageKey)
+      const parsed = saved ? JSON.parse(saved) as Tab[] : []
+      const restored = parsed.filter(tab => (
+        !tab.fixed
+        && typeof tab.key === 'string'
+        && typeof tab.path === 'string'
+        && config.accepts(tab.path)
+      ))
+      tabs.value[scope] = [{ ...config.fixedTab }, ...restored]
+    } catch {
+      tabs.value[scope] = [{ ...config.fixedTab }]
+    }
+  }
+
+  const addTab = (scope: TabScope, route: RouteLocationNormalized) => {
+    const config = workspaceConfigs[scope]
+    if (route.meta?.hidden || !config.accepts(route.path)) return
+    const key = route.meta?.multiInstance ? route.fullPath : route.path
+    const title = String(route.meta?.title || '未命名')
+    const name = String(route.name || route.path)
+    const existing = tabs.value[scope].find(tab => tab.key === key)
+    if (existing) {
+      existing.title = title
+      existing.path = route.fullPath
+      existing.query = { ...route.query }
+      existing.params = { ...route.params }
+    } else {
+      tabs.value[scope].push({
+        key, path: route.fullPath, title, name, fixed: route.path === config.fixedTab.path,
+        query: { ...route.query }, params: { ...route.params },
+      })
+    }
+    activeTabs.value[scope] = key
+    persist(scope)
+  }
+
+  const removeTab = (scope: TabScope, key: string) => {
+    const scopedTabs = tabs.value[scope]
+    const index = scopedTabs.findIndex(tab => tab.key === key)
+    if (index < 0 || scopedTabs[index].fixed) return
+    scopedTabs.splice(index, 1)
+    if (activeTabs.value[scope] === key) {
+      activeTabs.value[scope] = (scopedTabs[index - 1] || scopedTabs[index] || scopedTabs[0]).key
+    }
+    persist(scope)
+  }
+
+  const activateTab = (scope: TabScope, key: string) => {
+    if (tabs.value[scope].some(tab => tab.key === key)) activeTabs.value[scope] = key
+  }
+
+  const closeOthers = (scope: TabScope, key: string) => {
+    if (!tabs.value[scope].some(tab => tab.key === key)) return
+    tabs.value[scope] = tabs.value[scope].filter(tab => tab.fixed || tab.key === key)
+    activeTabs.value[scope] = key
+    persist(scope)
+  }
+
+  const closeRight = (scope: TabScope, key: string) => {
+    const scopedTabs = tabs.value[scope]
+    const index = scopedTabs.findIndex(tab => tab.key === key)
     if (index < 0) return
+    const activeWasClosed = scopedTabs.slice(index + 1).some(tab => tab.key === activeTabs.value[scope])
+    tabs.value[scope] = scopedTabs.filter((tab, tabIndex) => tab.fixed || tabIndex <= index)
+    if (activeWasClosed) activeTabs.value[scope] = key
+    persist(scope)
+  }
 
-    const tab = tabs.value[index]
-    // 固定标签不能关闭
-    if (tab.fixed) return
+  const closeAll = (scope: TabScope) => {
+    tabs.value[scope] = fixedTabsFor(scope)
+    activeTabs.value[scope] = workspaceConfigs[scope].fixedTab.key
+    persist(scope)
+  }
 
-    tabs.value.splice(index, 1)
-
-    // 如果关闭的是当前激活的标签，需要激活其他标签
-    if (activeTab.value === key) {
-      // 优先激活左侧标签
-      const newActive = tabs.value[index - 1] || tabs.value[index] || tabs.value[0]
-      if (newActive) {
-        activeTab.value = newActive.key
-      }
+  const setTabOrder = (scope: TabScope, orderedKeys: string[]) => {
+    const tabMap = new Map(tabs.value[scope].map(tab => [tab.key, tab]))
+    const ordered = orderedKeys.map(key => tabMap.get(key)).filter((tab): tab is Tab => Boolean(tab))
+    if (ordered.length === tabs.value[scope].length) {
+      tabs.value[scope] = ordered
+      persist(scope)
     }
   }
 
-  const activateTab = (key: string) => {
-    if (tabs.value.find(tab => tab.key === key)) {
-      activeTab.value = key
-    }
-  }
-
-  const closeOthers = (key: string) => {
-    const currentTab = tabs.value.find(tab => tab.key === key)
-    if (!currentTab) return
-
-    tabs.value = tabs.value.filter(tab => tab.fixed || tab.key === key)
-    activeTab.value = key
-  }
-
-  const closeRight = (key: string) => {
-    const index = tabs.value.findIndex(tab => tab.key === key)
-    if (index < 0) return
-
-    // 保留固定标签和当前标签及左侧标签
-    const rightTabs = tabs.value.slice(index + 1)
-    const hasActiveInRight = rightTabs.some(tab => tab.key === activeTab.value)
-
-    tabs.value = tabs.value.filter((tab, i) => tab.fixed || i <= index)
-
-    // 如果当前激活的标签在右侧被关闭了，则激活当前标签
-    if (hasActiveInRight) {
-      activeTab.value = key
-    }
-  }
-
-  const closeAll = () => {
-    tabs.value = tabs.value.filter(tab => tab.fixed)
-    activeTab.value = tabs.value[0]?.key || '/dashboard'
-  }
-
-  const reorderTabs = (fromIndex: number, toIndex: number) => {
-    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) {
-      return
-    }
-
-    const movableTabs = tabs.value.filter(tab => !tab.fixed)
-    const targetTabs = [...movableTabs]
-    const [movedTab] = targetTabs.splice(fromIndex, 1)
-
-    if (!movedTab) {
-      return
-    }
-
-    targetTabs.splice(toIndex, 0, movedTab)
-    tabs.value = [...tabs.value.filter(tab => tab.fixed), ...targetTabs]
-  }
-
-  const setTabOrder = (orderedKeys: string[]) => {
-    if (!orderedKeys.length) {
-      return
-    }
-
-    const tabMap = new Map(tabs.value.map(tab => [tab.key, tab]))
-    const orderedTabs = orderedKeys
-      .map(key => tabMap.get(key))
-      .filter((tab): tab is Tab => Boolean(tab))
-
-    if (orderedTabs.length !== tabs.value.length) {
-      return
-    }
-
-    tabs.value = orderedTabs
-  }
-
-  // 需要排除缓存的组件名（用于刷新）
-  const excludeCache = ref<string[]>([])
-
-  const refreshTab = (key: string) => {
-    // 通过临时从缓存中排除该组件来实现刷新
-    const tab = tabs.value.find(t => t.key === key)
-    if (!tab || !tab.name) return
-
-    // 将该组件名加入排除列表
-    if (!excludeCache.value.includes(tab.name)) {
-      excludeCache.value.push(tab.name)
-    }
-
-    // 300ms 后从排除列表中移除，恢复缓存功能
+  const refreshTab = (scope: TabScope, key: string) => {
+    const tab = tabs.value[scope].find(item => item.key === key)
+    if (!tab?.name) return
+    if (!excludeCache.value[scope].includes(tab.name)) excludeCache.value[scope].push(tab.name)
+    refreshRevisions.value[scope][key] = revisionFor(scope, key) + 1
     setTimeout(() => {
-      const idx = excludeCache.value.indexOf(tab.name)
-      if (idx > -1) {
-        excludeCache.value.splice(idx, 1)
-      }
-    }, 300)
+      excludeCache.value[scope] = excludeCache.value[scope].filter(name => name !== tab.name)
+    }, 0)
   }
 
-  const clearCache = () => {
-    excludeCache.value = []
-  }
-
-  // 从 localStorage 恢复标签（可选）
-  const restoreTabs = () => {
-    try {
-      const saved = localStorage.getItem('app_tabs')
-      if (saved) {
-        const parsed = JSON.parse(saved) as Tab[]
-        // 只恢复非固定标签
-        const unfixed = parsed.filter(tab => !tab.fixed && tab.key !== '/dashboard')
-        tabs.value = [...fixedTabs.value, ...unfixed]
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  // 保存到 localStorage
-  const saveTabs = () => {
-    try {
-      localStorage.setItem('app_tabs', JSON.stringify(tabs.value))
-    } catch {
-      // ignore
-    }
+  const clearWorkspace = (scope: TabScope) => {
+    tabs.value[scope] = [{ ...workspaceConfigs[scope].fixedTab }]
+    activeTabs.value[scope] = workspaceConfigs[scope].fixedTab.key
+    excludeCache.value[scope] = []
+    refreshRevisions.value[scope] = {}
+    try { localStorage.removeItem(workspaceConfigs[scope].storageKey) } catch { /* ignore */ }
   }
 
   return {
-    tabs,
-    activeTab,
-    cachedViews,
-    excludeCache,
-    fixedTabs,
-    unfixedTabs,
-    addTab,
-    removeTab,
-    activateTab,
-    closeOthers,
-    closeRight,
-    closeAll,
-    reorderTabs,
-    setTabOrder,
-    refreshTab,
-    clearCache,
-    restoreTabs,
-    saveTabs
+    tabs, activeTabs, excludeCache, tabsFor, activeTabFor, fixedTabsFor, unfixedTabsFor,
+    cachedViewsFor, revisionFor, restoreTabs, addTab, removeTab, activateTab, closeOthers,
+    closeRight, closeAll, setTabOrder, refreshTab, clearWorkspace,
+    workspaceCount: computed(() => tabs.value.tenant.length + tabs.value.platform.length),
   }
 })

@@ -60,6 +60,18 @@ export class CatalogController {
   @Patch('mall-hot-searches/:id') @RequirePermissions('mall-hot-search:update') updateHotSearch(@Param('id', ParseIntPipe) id: number, @Body() d: UpdateHotSearchDto) { return this.catalog.updateHotSearch(id, d); }
   @Delete('mall-hot-searches/:id') @RequirePermissions('mall-hot-search:delete') removeHotSearch(@Param('id', ParseIntPipe) id: number) { return this.catalog.removeHotSearch(id); }
 
+  @Get('erp-products') @RequirePermissions('erp-product:read') listErpProducts(@Query() q: QueryProductDto) { return this.catalog.listErpProducts(q); }
+  @Post('erp-products') @RequirePermissions('erp-product:create') createErpProduct(@Body() d: CreateProductDto) { return this.catalog.createErpProduct(d); }
+  @Patch('erp-products/:id') @RequirePermissions('erp-product:update') updateErpProduct(@Param('id', ParseIntPipe) id: number, @Body() d: UpdateProductDto) { return this.catalog.updateErpProduct(id, d); }
+  @Delete('erp-products/:id') @RequirePermissions('erp-product:delete') removeErpProduct(@Param('id', ParseIntPipe) id: number) { return this.catalog.removeErpProduct(id); }
+
+  @Get('mall-products') @RequirePermissions('mall-product:read') listMallProducts(@Query() q: QueryProductDto) { return this.catalog.listMallProducts(q); }
+  @Get('mall-product-candidates') @RequirePermissions('mall-product:create') listMallProductCandidates(@Query() q: QueryProductDto) { return this.catalog.listMallProductCandidates(q); }
+  @Post('mall-products') @RequirePermissions('mall-product:create') createMallProduct(@Body() d: CreateProductDto) { return this.catalog.createMallProduct(d); }
+  @Post('mall-products/:id/publish') @RequirePermissions('mall-product:create') publishMallProduct(@Param('id', ParseIntPipe) id: number, @Body() d: UpdateProductMallDto) { return this.catalog.publishMallProduct(id, d); }
+  @Patch('mall-products/:id') @RequirePermissions('mall-product:update') updateMallProduct(@Param('id', ParseIntPipe) id: number, @Body() d: UpdateProductMallDto) { return this.catalog.updateMallProduct(id, d); }
+  @Delete('mall-products/:id') @RequirePermissions('mall-product:delete') unpublishMallProduct(@Param('id', ParseIntPipe) id: number) { return this.catalog.unpublishMallProduct(id); }
+
   @Get('products') @RequirePermissions('product:read') listProducts(@Query() q: QueryProductDto) { return this.catalog.listProducts(q); }
   @Get('products/:id') @RequirePermissions('product:read') getProduct(@Param('id', ParseIntPipe) id: number) { return this.catalog.getProduct(id); }
   @Post('products') @RequirePermissions('product:create') createProduct(@Body() d: CreateProductDto) { return this.catalog.createProduct(d); }

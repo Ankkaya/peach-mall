@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   PlatformPrismaService,
   type PlatformAuditedTenantBypassTransactionClient,
@@ -61,24 +61,34 @@ export class SaasTenantsService {
   }
 
   async findMenus(id: number) {
-    const menus = await this.prisma.systemMenu.findMany({
-      where: { deletedAt: null, isEnabled: true },
-      orderBy: [{ order: 'asc' }, { id: 'asc' }],
-    });
-    const grants = await this.prisma.runWithTenantBypass(
+    const access = await this.prisma.runWithTenantBypass(
       this.bypassMetadata('findMenus', 'Read a tenant menu grant catalog', [
         'Tenant',
+        'TenantSubscription',
+        'SaasPlanMenuGrant',
         'TenantMenuGrant',
       ]),
       async (client) => {
         await this.ensureTenantExists(client, id);
-        return client.tenantMenuGrant.findMany({
-          where: { tenantId: id },
-          select: { systemMenuId: true },
-        });
+        const [subscription, grants] = await Promise.all([
+          client.tenantSubscription.findFirst({
+            where: { tenantId: id, deletedAt: null },
+            include: { plan: { include: { menuGrants: { select: { systemMenuId: true } } } } },
+          }),
+          client.tenantMenuGrant.findMany({
+            where: { tenantId: id },
+            select: { systemMenuId: true },
+          }),
+        ]);
+        return { subscription, grants };
       },
     );
-    const grantedIds = new Set(grants.map((grant) => grant.systemMenuId));
+    const planMenuIds = access.subscription?.plan.menuGrants.map((grant) => grant.systemMenuId) ?? [];
+    const menus = await this.prisma.systemMenu.findMany({
+      where: { id: { in: planMenuIds }, deletedAt: null, isEnabled: true },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    const grantedIds = new Set(access.grants.map((grant) => grant.systemMenuId));
     return this.buildMenuTree(
       menus.map((menu) => ({ ...menu, isTenantGranted: grantedIds.has(menu.id) })),
     );
@@ -95,6 +105,10 @@ export class SaasTenantsService {
     );
     if (uniqueIds.some((menuId) => !menuById.has(menuId))) {
       throw new NotFoundException('部分系统功能不存在或已停用');
+    }
+    const planMenuIds = await this.getTenantPlanMenuIds(id);
+    if (uniqueIds.some((menuId) => !planMenuIds.has(menuId))) {
+      throw new BadRequestException('租户功能授权不能超出当前订阅套餐范围');
     }
     const grantedMenuIds = this.expandMenuIdsWithAncestors(uniqueIds, menuById);
 
@@ -340,6 +354,27 @@ export class SaasTenantsService {
     }
 
     return Array.from(result).sort((a, b) => a - b);
+  }
+
+  private async getTenantPlanMenuIds(tenantId: number) {
+    return this.prisma.runWithTenantBypass(
+      this.bypassMetadata('getTenantPlanMenuIds', 'Read tenant subscription menu ceiling', [
+        'Tenant',
+        'TenantSubscription',
+        'SaasPlanMenuGrant',
+      ]),
+      async (client) => {
+        await this.ensureTenantExists(client, tenantId);
+        const subscription = await client.tenantSubscription.findFirst({
+          where: { tenantId, deletedAt: null },
+          include: { plan: { include: { menuGrants: { select: { systemMenuId: true } } } } },
+        });
+        if (!subscription) {
+          throw new BadRequestException('租户当前没有有效的套餐订阅');
+        }
+        return new Set(subscription.plan.menuGrants.map((grant) => grant.systemMenuId));
+      },
+    );
   }
 
   private buildMenuTree<T extends { id: number; parentId: number | null }>(menus: T[]) {

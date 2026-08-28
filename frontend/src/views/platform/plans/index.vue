@@ -9,13 +9,13 @@ import { h, ref, type VNode } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
 import { NButton, NSpace, NSwitch, useDialog, useMessage } from 'naive-ui'
 import dayjs from 'dayjs'
-import { deletePlatformPlan, getPlatformPlans, updatePlatformPlan } from '@/api/platform-saas'
+import { deletePlatformPlan, getPlatformMenus, getPlatformPlans, updatePlatformPlan } from '@/api/platform-saas'
 import BaseTable from '@/components/base/table/index.vue'
 import PageContainer from '@/components/common/PageContainer.vue'
 import { useTable } from '@/composables/table/useTable'
 import { useTableOperate, type TableOperateType } from '@/composables/table/useTableOperate'
 import { usePlatformAuthStore } from '@/store'
-import type { SaasPlan } from '@/types'
+import type { Menu, SaasPlan } from '@/types'
 import type { TableQueryField } from '@/types/table'
 import { autoFitTableColumns, createActionColumn, createDefaultHiddenColumn, createIndexColumn } from '@/utils/table'
 import PlanOperateModal from './modules/PlanOperateModal.vue'
@@ -24,6 +24,7 @@ const authStore = usePlatformAuthStore()
 const message = useMessage()
 const dialog = useDialog()
 const statusUpdatingId = ref<number>()
+const menuCatalog = ref<Menu[]>([])
 const { visible: operateVisible, operateType, editingData, openCreate, openEdit } = useTableOperate<SaasPlan>()
 const formatLimit = (value?: number | null, unit = '') => value == null ? '不限' : `${value}${unit}`
 
@@ -52,7 +53,7 @@ const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
   { title: '价格', key: 'priceCents', render: row => `¥${(row.priceCents / 100).toFixed(2)}` },
   { title: '用户上限', key: 'userLimit', render: row => formatLimit(row.userLimit, '人') },
   { title: '存储上限', key: 'storageLimitMb', render: row => formatLimit(row.storageLimitMb, 'MB') },
-  { title: '功能数', key: 'menuIds', render: row => `${row.menuIds?.length ?? 0}项` },
+  { title: '功能范围', key: 'menuIds', render: row => formatPlanFunctions(row) },
   { title: '订阅天数', key: 'durationDays', render: row => formatLimit(row.durationDays, '天') },
   createDefaultHiddenColumn({ title: '创建时间', key: 'createdAt', render: row => row.createdAt ? dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss') : '-' }),
   createActionColumn<SaasPlan>({ title: '操作', key: 'actions', render: row => {
@@ -65,7 +66,8 @@ const columns: DataTableColumns<SaasPlan> = autoFitTableColumns([
 const table = useTable<SaasPlan, PlanQuery>({
   key: 'platform-plans', mode: 'list', initialQuery: { keyword: '' },
   fetch: async (query) => {
-    const rows = await getPlatformPlans()
+    const [rows, menus] = await Promise.all([getPlatformPlans(), getPlatformMenus('tree')])
+    menuCatalog.value = menus
     const keyword = query.keyword?.trim().toLocaleLowerCase()
     return rows.filter(row => (
       (!keyword || [row.name, row.code].some(value => value.toLocaleLowerCase().includes(keyword)))
@@ -74,6 +76,14 @@ const table = useTable<SaasPlan, PlanQuery>({
   },
   columns, rowKey: 'id', onError: () => message.error('获取套餐列表失败'),
 })
+function formatPlanFunctions(row: SaasPlan) {
+  const selected = new Set(row.menuIds || [])
+  const flatMenus = flattenMenus(menuCatalog.value)
+  const moduleCount = flatMenus.filter(menu => menu.code.startsWith('module:') && selected.has(menu.id)).length
+  const featureCount = flatMenus.filter(menu => menu.type !== 'button' && !menu.code.startsWith('module:') && selected.has(menu.id)).length
+  return `${moduleCount} 模块 / ${featureCount} 功能`
+}
+function flattenMenus(menus: Menu[]): Menu[] { return menus.flatMap(menu => [menu, ...flattenMenus(menu.children || [])]) }
 async function updatePlanStatus(row: SaasPlan, isEnabled: boolean) {
   if (statusUpdatingId.value !== undefined) return
   statusUpdatingId.value = row.id

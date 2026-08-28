@@ -45,7 +45,9 @@ export const useThemeStore = defineStore('theme', () => {
   });
 
   // Naive UI 主题配置
-  const naiveTheme = computed(() => getNaiveTheme(themeColors.value));
+  const platformBorderRadius = ref(8);
+
+  const naiveTheme = computed(() => getNaiveTheme(themeColors.value, platformBorderRadius.value));
 
   /**
    * 设置主题模式
@@ -81,6 +83,12 @@ export const useThemeStore = defineStore('theme', () => {
   function setColourWeakness(isColourWeakness: boolean) {
     settings.value.colourWeakness = isColourWeakness;
     toggleAuxiliaryColorModes(settings.value.grayscale, isColourWeakness);
+  }
+
+  /** 应用由运维端统一下发的品牌色和组件圆角。 */
+  function setPlatformAppearance(themeColor: string, borderRadius: number) {
+    settings.value.themeColor = themeColor;
+    platformBorderRadius.value = borderRadius;
   }
 
   /** 缓存主题设置 */
@@ -147,6 +155,7 @@ export const useThemeStore = defineStore('theme', () => {
     toggleThemeScheme,
     setGrayscale,
     setColourWeakness,
+    setPlatformAppearance,
     init
   };
 });

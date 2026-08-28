@@ -226,6 +226,19 @@ model SystemMenu {
   @@index([defaultGranted])
 }
 
+// 平台级配置，不属于任何租户。用于统一控制租户后台导航和视觉规范。
+model PlatformSetting {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique
+  name        String
+  value       Json
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+}
+
 // 平台授予租户的功能上限。
 model TenantMenuGrant {
   tenantId     Int

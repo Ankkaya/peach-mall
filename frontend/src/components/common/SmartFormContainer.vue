@@ -36,6 +36,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { usePlatformAppearanceStore } from '@/store/modules/platform-appearance'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -52,7 +53,12 @@ const emit = defineEmits<{
   'update:show': [value: boolean]
 }>()
 
-const useDrawer = computed(() => props.formItemCount > 5)
+const appearanceStore = usePlatformAppearanceStore()
+const useDrawer = computed(() => {
+  if (appearanceStore.dialogStyle === 'drawer') return true
+  if (appearanceStore.dialogStyle === 'modal') return false
+  return props.formItemCount > 5
+})
 const modalStyle = computed(() => ({ width: props.modalWidth }))
 
 const handleShowUpdate = (value: boolean) => {

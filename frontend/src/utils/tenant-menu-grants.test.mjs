@@ -37,8 +37,9 @@ test('collects granted menu ids from nested tenant menu grant trees', () => {
 })
 
 test('includes permission code in button grant labels', () => {
-  assert.equal(formatTenantMenuGrantLabel(menus[0].children[0].children[0]), 'Create user (system:user:create)')
-  assert.equal(formatTenantMenuGrantLabel(menus[0]), 'System')
+  assert.equal(formatTenantMenuGrantLabel(menus[0].children[0].children[0]), '【权限】Create user (system:user:create)')
+  assert.equal(formatTenantMenuGrantLabel(menus[0]), '【功能】System')
+  assert.equal(formatTenantMenuGrantLabel({ ...menus[0], code: 'module:system' }), '【模块】System')
 })
 
 test('describes tenant feature grant cleanup actions', () => {

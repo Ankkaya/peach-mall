@@ -8,6 +8,7 @@ import { encryptPassword } from '@/utils/crypto'
 import { clearAuthTokens, getAccessToken, setAuthTokens } from '@/utils/auth-refresh'
 import { setTenantId } from '@/utils/tenant'
 import { hasSystemLogPermission } from '@/utils/system-log-permissions'
+import { useTabStore } from '@/store/modules/tab'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getAccessToken())
@@ -131,6 +132,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 登出
   const logout = () => {
+    useTabStore().clearWorkspace('tenant')
     token.value = ''
     user.value = null
     menus.value = []

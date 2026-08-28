@@ -250,15 +250,17 @@ function getNaiveThemeColors(colors: App.Theme.ThemeColor): NaiveThemeColor {
  * @param colors 主题颜色
  * @returns GlobalThemeOverrides 配置对象
  */
-export function getNaiveTheme(colors: App.Theme.ThemeColor): GlobalThemeOverrides {
+export function getNaiveTheme(colors: App.Theme.ThemeColor, borderRadius = 8): GlobalThemeOverrides {
   const { primary: colorLoading } = colors;
+  const radius = `${borderRadius}px`;
+  const smallRadius = `${Math.max(2, borderRadius - 2)}px`;
 
   const theme: GlobalThemeOverrides = {
     // 通用配置（颜色、圆角）
     common: {
       ...getNaiveThemeColors(colors),
-      borderRadius: '6px',  // 全局圆角
-      borderRadiusSmall: '4px',
+      borderRadius: radius,
+      borderRadiusSmall: smallRadius,
     },
     
     // 加载条颜色
@@ -268,7 +270,7 @@ export function getNaiveTheme(colors: App.Theme.ThemeColor): GlobalThemeOverride
     
     // 标签圆角
     Tag: {
-      borderRadius: '6px'
+      borderRadius: smallRadius
     },
     
     // 按钮主色文字（确保白色）
@@ -282,27 +284,27 @@ export function getNaiveTheme(colors: App.Theme.ThemeColor): GlobalThemeOverride
     
     // 卡片圆角
     Card: {
-      borderRadius: '8px'
+      borderRadius: radius
     },
     
     // 模态框圆角
     Modal: {
-      borderRadius: '8px'
+      borderRadius: radius
     },
     
     // 抽屉圆角
     Drawer: {
-      borderRadius: '8px'
+      borderRadius: radius
     },
     
     // 输入框
     Input: {
-      borderRadius: '6px'
+      borderRadius: smallRadius
     },
     
     // 选择器
     Select: {
-      borderRadius: '6px'
+      borderRadius: smallRadius
     }
   };
   return theme;

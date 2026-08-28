@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SaasTenantsService } from './saas-tenants.service';
 
 describe('SaasTenantsService tenant feature grants', () => {
@@ -44,6 +44,11 @@ describe('SaasTenantsService tenant feature grants', () => {
     const prisma = {
       systemMenu: { findMany: jest.fn().mockResolvedValue(catalog) },
       tenant: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+      tenantSubscription: {
+        findFirst: jest.fn().mockResolvedValue({
+          plan: { menuGrants: catalog.map((menu) => ({ systemMenuId: menu.id })) },
+        }),
+      },
       $transaction: jest.fn(async (callback) => {
         const snapshot = structuredClone(state);
         try { return await callback(tx); } catch (error) { Object.assign(state, snapshot); throw error; }
@@ -91,6 +96,14 @@ describe('SaasTenantsService tenant feature grants', () => {
     const { service, prisma } = createService();
     await expect(service.updateMenuGrants(1, [99])).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.runWithTenantBypass).not.toHaveBeenCalled();
+  });
+
+  it('rejects ids outside the subscribed plan ceiling', async () => {
+    const { service, prisma } = createService();
+    prisma.tenantSubscription.findFirst.mockResolvedValueOnce({
+      plan: { menuGrants: [{ systemMenuId: 1 }] },
+    });
+    await expect(service.updateMenuGrants(1, [2])).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('appends UPDATE_TENANT_MENU_GRANTS inside the bypass transaction', async () => {

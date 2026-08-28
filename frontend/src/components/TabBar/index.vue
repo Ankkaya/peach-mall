@@ -2,15 +2,15 @@
   <div class="tab-bar bg-container border-b border-gray-200 dark:border-gray-700 transition-theme">
     <div ref="tabListRef" class="tab-list layout-scrollbar flex items-center px-2 py-1 h-10 overflow-x-auto overflow-y-hidden">
       <div
-        v-for="tab in tabStore.tabs"
+        v-for="tab in tabs"
         :key="tab.key"
         :data-tab-key="tab.key"
         :class="[
           'tab-item flex items-center px-3 py-0.5 mr-1 rounded cursor-pointer text-sm select-none whitespace-nowrap transition-all',
           tab.fixed ? 'tab-item--fixed' : 'tab-item--draggable',
-          { 'tab-item--active': tab.key === tabStore.activeTab },
+          { 'tab-item--active': tab.key === activeTab },
           getDropTargetClass(tab.key),
-          tab.key === tabStore.activeTab
+          tab.key === activeTab
             ? 'bg-primary text-white'
             : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
         ]"
@@ -44,13 +44,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, h, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, h, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTabStore } from '@/store/modules/tab'
 import { CloseOutline, RefreshOutline, CloseCircleOutline, ArrowForwardOutline } from '@vicons/ionicons5'
 import { NIcon } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
-import type { Tab } from '@/store/modules/tab'
+import type { Tab, TabScope } from '@/store/modules/tab'
 import {
   Sortable,
   type DragOverEvent,
@@ -61,6 +61,9 @@ import {
 
 const router = useRouter()
 const tabStore = useTabStore()
+const props = defineProps<{ scope: TabScope }>()
+const tabs = computed(() => tabStore.tabsFor(props.scope))
+const activeTab = computed(() => tabStore.activeTabFor(props.scope))
 const tabListRef = ref<HTMLElement | null>(null)
 let sortableInstance: Sortable | null = null
 const dragTargetKey = ref<string | null>(null)
@@ -112,13 +115,13 @@ const contextMenuOptions = ref<DropdownOption[]>([
 
 const navigateToTab = (tab?: Tab | null) => {
   if (!tab) return
-  router.push(tab.key).catch(() => undefined)
+  router.push(tab.path).catch(() => undefined)
 }
 
 // 点击标签切换路由
 const handleClick = (tab: Tab) => {
-  if (tab.key !== tabStore.activeTab) {
-    tabStore.activateTab(tab.key)
+  if (tab.key !== activeTab.value) {
+    tabStore.activateTab(props.scope, tab.key)
     navigateToTab(tab)
   }
 }
@@ -126,11 +129,11 @@ const handleClick = (tab: Tab) => {
 // 关闭标签
 const handleClose = (tab: Tab) => {
   if (tab.fixed) return
-  const wasActive = tab.key === tabStore.activeTab
-  tabStore.removeTab(tab.key)
+  const wasActive = tab.key === activeTab.value
+  tabStore.removeTab(props.scope, tab.key)
 
   if (wasActive) {
-    const active = tabStore.tabs.find(t => t.key === tabStore.activeTab)
+    const active = tabs.value.find(t => t.key === activeTab.value)
     navigateToTab(active)
   }
 }
@@ -159,19 +162,19 @@ const handleContextMenu = (e: MouseEvent, tab: Tab) => {
       key: 'closeOthers',
       label: '关闭其他',
       icon: renderIcon(CloseOutline),
-      disabled: tabStore.tabs.length <= 1
+      disabled: tabs.value.length <= 1
     },
     {
       key: 'closeRight',
       label: '关闭右侧',
       icon: renderIcon(ArrowForwardOutline),
-      disabled: tabStore.tabs.findIndex(t => t.key === tab.key) >= tabStore.tabs.length - 1
+      disabled: tabs.value.findIndex(t => t.key === tab.key) >= tabs.value.length - 1
     },
     {
       key: 'closeAll',
       label: '关闭所有',
       icon: renderIcon(CloseOutline),
-      disabled: tabStore.unfixedTabs.length === 0
+      disabled: tabStore.unfixedTabsFor(props.scope).length === 0
     }
   ]
   
@@ -190,34 +193,28 @@ const handleContextMenuSelect = (key: string) => {
   switch (key) {
     case 'refresh':
       // 刷新当前标签页
-      if (contextTab.value.key !== tabStore.activeTab) {
+      if (contextTab.value.key !== activeTab.value) {
         // 如果刷新的不是当前激活的标签，先激活它
-        tabStore.activateTab(contextTab.value.key)
+        tabStore.activateTab(props.scope, contextTab.value.key)
       }
       // 从缓存中移除该组件，然后通过 redirect 重新加载
-      tabStore.refreshTab(contextTab.value.key)
-      router.replace({
-        path: '/redirect',
-        query: { to: contextTab.value.key }
-      }).catch(() => {
-        // 如果失败，直接刷新页面
-        window.location.reload()
-      })
+      tabStore.refreshTab(props.scope, contextTab.value.key)
+      navigateToTab(contextTab.value)
       break
     case 'close':
       handleClose(contextTab.value)
       break
     case 'closeOthers':
-      tabStore.closeOthers(contextTab.value.key)
+      tabStore.closeOthers(props.scope, contextTab.value.key)
       navigateToTab(contextTab.value)
       break
     case 'closeRight':
-      tabStore.closeRight(contextTab.value.key)
-      navigateToTab(tabStore.tabs.find(t => t.key === tabStore.activeTab) || contextTab.value)
+      tabStore.closeRight(props.scope, contextTab.value.key)
+      navigateToTab(tabs.value.find(t => t.key === activeTab.value) || contextTab.value)
       break
     case 'closeAll':
-      tabStore.closeAll()
-      navigateToTab(tabStore.tabs.find(t => t.key === tabStore.activeTab))
+      tabStore.closeAll(props.scope)
+      navigateToTab(tabs.value.find(t => t.key === activeTab.value))
       break
   }
 }
@@ -236,7 +233,7 @@ const syncTabOrderFromDom = () => {
     .map(element => element.dataset.tabKey)
     .filter((key): key is string => Boolean(key))
 
-  tabStore.setTabOrder(orderedKeys)
+  tabStore.setTabOrder(props.scope, orderedKeys)
 }
 
 const getDropTargetClass = (tabKey: string) => {

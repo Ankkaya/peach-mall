@@ -8,6 +8,7 @@ import type { TenantPrismaTransactionClient } from '@/infrastructure/prisma/tena
 import { LogAction } from '@prisma/client';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { QueryUserDto } from './dto/query-user.dto';
 import { UserVo, UserWithRolesVo } from '@/users/vo';
 import * as bcrypt from 'bcrypt';
 
@@ -110,15 +111,42 @@ export class UsersService {
     return UserWithRolesVo.fromEntity(await this.withOwnerFlag(user));
   }
 
-  async findAll() {
-    const users = await this.prisma.user.findMany({
-      where: this.prisma.withTenantWhere({ deletedAt: null }),
+  async findAll(query: QueryUserDto = {}) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const keyword = query.keyword?.trim();
+    const where = this.prisma.withTenantWhere({
+      deletedAt: null,
+      ...(query.isEnabled !== undefined ? { isEnabled: query.isEnabled } : {}),
+      ...(query.roleId ? { roles: { some: { id: query.roleId, deletedAt: null } } } : {}),
+      ...(keyword ? {
+        OR: [
+          { username: { contains: keyword, mode: 'insensitive' as const } },
+          { name: { contains: keyword, mode: 'insensitive' as const } },
+          { email: { contains: keyword, mode: 'insensitive' as const } },
+        ],
+      } : {}),
     });
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        include: { roles: { where: { deletedAt: null } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
     const ownerUserId = await this.prisma.getTenantOwnerId();
-    return UserVo.fromEntities(users.map((user) => ({
-      ...user,
-      isTenantOwner: user.id === ownerUserId,
-    })));
+    return {
+      items: users.map((user) => UserWithRolesVo.fromEntity({
+        ...user,
+        isTenantOwner: user.id === ownerUserId,
+      })),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async update(id: number, updateUserDto: UpdateUserDto) {

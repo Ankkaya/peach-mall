@@ -50,7 +50,11 @@ export interface BatchDeleteUsersParams {
 /**
  * 查询用户列表参数
  */
-export interface QueryUserParams extends PaginationParams {}
+export interface QueryUserParams extends PaginationParams {
+  keyword?: string;
+  isEnabled?: boolean;
+  roleId?: number;
+}
 
 /**
  * 用户 API 命名空间

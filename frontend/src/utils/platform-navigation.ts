@@ -13,6 +13,7 @@ export interface PlatformNavigationItem<TIcon = unknown> {
 }
 
 export type PlatformNavigationIcon =
+  | 'dashboard'
   | 'settings'
   | 'person'
   | 'menu'
@@ -28,6 +29,11 @@ export type PlatformNavigationIcon =
   | 'archive'
 
 const PLATFORM_NAVIGATION_BASE: readonly PlatformNavigationItem<PlatformNavigationIcon>[] = [
+  {
+    title: '平台总览',
+    path: '/platform/dashboard',
+    icon: 'dashboard',
+  },
   {
     title: '系统管理',
     key: 'platform-system',

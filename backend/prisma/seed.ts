@@ -614,6 +614,82 @@ async function main() {
   const mallMenus = await prisma.systemMenu.findMany({ where: { OR: [{ id: mallMenu.id }, { parentId: mallMenu.id }, { parent: { parentId: mallMenu.id } }] }, select: { id: true } });
   await prisma.tenantMenuGrant.createMany({ data: mallMenus.map((menu) => ({ tenantId: defaultTenant.id, systemMenuId: menu.id })), skipDuplicates: true });
 
+  await prisma.platformSetting.upsert({
+    where: { key: 'appearance' },
+    update: {
+      name: '后台基础配置',
+      description: '租户后台导航和视觉规范',
+    },
+    create: {
+      key: 'appearance',
+      name: '后台基础配置',
+      description: '租户后台导航和视觉规范',
+      value: {
+        navigationMode: 'module', themeColor: '#18A058', fontSize: 14,
+        density: 'comfortable', dialogStyle: 'adaptive', borderRadius: 8,
+      },
+    },
+  });
+
+  const businessModules = new Map<string, number>();
+  for (const [code, name, icon, order] of [
+    ['module:core', '基础资料', 'material-symbols:dataset-outline', 1],
+    ['module:erp', '进销存', 'material-symbols:warehouse-outline', 2],
+    ['module:mall', '商城', 'material-symbols:storefront-outline', 3],
+    ['module:system', '系统管理', 'material-symbols:settings-outline', 9],
+  ] as const) {
+    const moduleMenu = await prisma.systemMenu.upsert({
+      where: { code },
+      update: { name, icon, order, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code, name, icon, order, type: 'menu' },
+    });
+    businessModules.set(code, moduleMenu.id);
+  }
+
+  await prisma.systemMenu.update({ where: { id: catalogMenu.id }, data: { parentId: businessModules.get('module:core'), order: 1 } });
+  await prisma.systemMenu.update({ where: { id: supplyMenu.id }, data: { parentId: businessModules.get('module:erp'), order: 2 } });
+  await prisma.systemMenu.update({ where: { id: salesMenu.id }, data: { parentId: businessModules.get('module:erp'), order: 3 } });
+  await prisma.systemMenu.update({ where: { id: mallMenu.id }, data: { parentId: businessModules.get('module:mall'), order: 2 } });
+  await prisma.systemMenu.update({ where: { id: systemMenu.id }, data: { parentId: businessModules.get('module:system'), name: '后台管理', order: 1 } });
+
+  for (const key of ['warehouses', 'suppliers']) {
+    const id = menuIdByKey.get(key);
+    if (id) await prisma.systemMenu.update({ where: { id }, data: { parentId: businessModules.get('module:erp') } });
+  }
+  for (const key of ['customers', 'banners', 'hot-searches']) {
+    const id = menuIdByKey.get(key);
+    if (id) await prisma.systemMenu.update({ where: { id }, data: { parentId: businessModules.get('module:mall') } });
+  }
+
+  for (const [prefix, name, path, parentCode, order] of [
+    ['erp-product', '进销存货品', '/erp/products', 'module:erp', 1],
+    ['mall-product', '商城商品', '/mall-admin/products', 'module:mall', 1],
+  ] as const) {
+    const parentId = businessModules.get(parentCode)!;
+    const viewMenu = await prisma.systemMenu.upsert({
+      where: { code: `permission:${prefix}:read` },
+      update: { name, path, icon: 'material-symbols:inventory-2-outline', component: 'views/catalog/resource', permission: `${prefix}:read`, parentId, order, hidden: false, type: 'menu', isEnabled: true, defaultGranted: true, deletedAt: null },
+      create: { code: `permission:${prefix}:read`, name, path, icon: 'material-symbols:inventory-2-outline', component: 'views/catalog/resource', permission: `${prefix}:read`, parentId, order, type: 'menu' },
+    });
+    for (const [action, actionName, actionOrder] of [['create', '新增', 1], ['update', '编辑', 2], ['delete', prefix === 'mall-product' ? '下架' : '删除', 3]] as const) {
+      const permission = `${prefix}:${action}`;
+      await prisma.systemMenu.upsert({
+        where: { code: `permission:${permission}` },
+        update: { name: `${actionName}${name}`, permission, parentId: viewMenu.id, order: actionOrder, hidden: true, type: 'button', isEnabled: true, defaultGranted: true, deletedAt: null },
+        create: { code: `permission:${permission}`, name: `${actionName}${name}`, permission, parentId: viewMenu.id, order: actionOrder, hidden: true, type: 'button' },
+      });
+    }
+  }
+
+  const refreshedMenus = await prisma.systemMenu.findMany({
+    where: { deletedAt: null, isEnabled: true },
+    select: { id: true },
+  });
+  await prisma.tenantMenuGrant.createMany({
+    data: refreshedMenus.map(menu => ({ tenantId: defaultTenant.id, systemMenuId: menu.id })),
+    skipDuplicates: true,
+  });
+
   const activePlanMenus = await prisma.systemMenu.findMany({
     where: { deletedAt: null, isEnabled: true },
     select: { id: true, parentId: true, defaultGranted: true },

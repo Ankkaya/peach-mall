@@ -74,6 +74,9 @@
         :title="`功能授权${currentTenantName ? ` - ${currentTenantName}` : ''}`"
         closable
       >
+        <n-alert type="info" :show-icon="true" class="mb-4">
+          此处只能在当前订阅套餐包含的模块和权限范围内减配；租户内部再由角色分配实际操作权限。
+        </n-alert>
         <n-spin :show="menuGrantLoading">
           <n-tree
             v-if="menuGrantTreeOptions.length > 0"

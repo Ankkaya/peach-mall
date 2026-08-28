@@ -100,6 +100,63 @@ export class CatalogService {
     return record;
   }
 
+  listErpProducts(q: QueryProductDto) {
+    return this.listProducts(q);
+  }
+
+  createErpProduct(dto: CreateProductDto) {
+    return this.createProduct({ ...dto, mallEnabled: dto.mallEnabled ?? false });
+  }
+
+  updateErpProduct(id: number, dto: UpdateProductDto) {
+    return this.updateProduct(id, dto);
+  }
+
+  removeErpProduct(id: number) {
+    return this.removeProduct(id);
+  }
+
+  listMallProducts(q: QueryProductDto) {
+    return this.listProducts({ ...q, mallEnabled: true });
+  }
+
+  listMallProductCandidates(q: QueryProductDto) {
+    return this.listProducts({ ...q, mallEnabled: false });
+  }
+
+  async createMallProduct(dto: CreateProductDto) {
+    const product = await this.createProduct({ ...dto, mallEnabled: true });
+    return this.updateProductMall(product.id, {
+      name: dto.name,
+      description: dto.description,
+      detail: dto.detail,
+      mainImage: dto.mainImage,
+      images: dto.images,
+    });
+  }
+
+  async updateMallProduct(id: number, dto: UpdateProductMallDto) {
+    return this.updateProductMall(id, dto);
+  }
+
+  async publishMallProduct(id: number, dto: UpdateProductMallDto) {
+    await this.getProduct(id);
+    await this.prisma.product.update({
+      where: this.prisma.withTenantWhere({ id }),
+      data: { mallEnabled: true },
+    });
+    return this.updateProductMall(id, dto);
+  }
+
+  async unpublishMallProduct(id: number) {
+    await this.getProduct(id);
+    await this.prisma.product.update({
+      where: this.prisma.withTenantWhere({ id }),
+      data: { mallEnabled: false },
+    });
+    return { id };
+  }
+
   async createProduct(dto: CreateProductDto) {
     await this.assertProductCodesAvailable(dto.spuCode, dto.skus.map((sku) => sku.skuCode));
     return this.prisma.runInTransaction(async (tx) => {

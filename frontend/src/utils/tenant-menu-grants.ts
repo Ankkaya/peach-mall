@@ -1,5 +1,6 @@
 export interface TenantMenuGrantNode {
   id: number
+  code?: string
   name: string
   permission?: string | null
   type?: string | null
@@ -26,11 +27,14 @@ export function collectGrantedMenuIds(menus: readonly TenantMenuGrantNode[]): nu
 }
 
 export function formatTenantMenuGrantLabel(menu: TenantMenuGrantNode): string {
+  if (menu.code?.startsWith('module:')) {
+    return `【模块】${menu.name}`
+  }
   if (menu.type === 'button' && menu.permission) {
-    return `${menu.name} (${menu.permission})`
+    return `【权限】${menu.name} (${menu.permission})`
   }
 
-  return menu.name
+  return `【功能】${menu.name}`
 }
 
 export function getTenantMenuGrantUpdateActions(): string[] {

@@ -76,7 +76,7 @@ const handleLogin = async () => {
 
     const success = await platformAuthStore.login(form.username, form.password)
     if (success) {
-      const redirect = route.query.redirect as string || '/platform/tenants'
+      const redirect = route.query.redirect as string || '/platform/dashboard'
       router.push(redirect)
       message.success('登录成功')
     } else {

@@ -43,6 +43,16 @@ test('places platform menu management under platform system management', () => {
   assert.equal(tenantGroup.children.some(item => item.path === '/platform/menus'), false)
 })
 
+test('keeps platform appearance settings out of the menu tree', () => {
+  const systemGroup = PLATFORM_NAVIGATION.find(item => item.key === 'platform-system')
+  assert.equal(systemGroup.children.some(item => item.path === '/platform/settings'), false)
+})
+
+test('places the platform dashboard first in the navigation', () => {
+  assert.equal(PLATFORM_NAVIGATION[0].path, '/platform/dashboard')
+  assert.equal(PLATFORM_NAVIGATION[0].title, '平台总览')
+})
+
 test('limits the platform log navigation to audit pages in basic mode', () => {
   const basicLogGroup = platformNavigation('basic').find(item => item.key === 'platform-logs')
   const fullLogGroup = platformNavigation('full').find(item => item.key === 'platform-logs')

@@ -13,6 +13,10 @@ html {
   overflow-x: hidden;
   /* 基础文字颜色，所有未指定颜色的文本继承此值 */
   color: rgb(var(--base-text-color));
+  --page-spacing: 16px;
+  --component-gap: 12px;
+  --control-height: 34px;
+  --platform-radius: 8px;
 }
 
 /* 页面背景 */
@@ -238,12 +242,12 @@ html.dark body {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
+  gap: var(--component-gap);
 }
 
 .page-container {
   min-height: 100%;
-  padding: 16px;
+  padding: var(--page-spacing);
   box-sizing: border-box;
 }
 
@@ -260,6 +264,12 @@ html.dark body {
   box-shadow:
     0 14px 34px rgba(15, 23, 42, 0.06),
     0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.n-card,
+.n-modal,
+.n-drawer-content {
+  border-radius: var(--platform-radius);
 }
 
 .dark .n-card.bg-container {

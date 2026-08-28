@@ -155,7 +155,11 @@ async function loadMenus() {
 function toTreeOptions(list: Menu[]): TreeOption[] {
   return list.map(menu => ({
     key: menu.id,
-    label: menu.permission ? `${menu.name}（${menu.permission}）` : menu.name,
+    label: menu.code.startsWith('module:')
+      ? `【模块】${menu.name}`
+      : menu.type === 'button'
+        ? `【权限】${menu.name}${menu.permission ? `（${menu.permission}）` : ''}`
+        : `【功能】${menu.name}`,
     children: menu.children?.length ? toTreeOptions(menu.children) : undefined,
   }))
 }

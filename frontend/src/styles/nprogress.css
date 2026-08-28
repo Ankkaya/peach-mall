@@ -1,0 +1,32 @@
+#nprogress {
+  pointer-events: none;
+}
+
+#nprogress .bar {
+  position: fixed;
+  z-index: 10000;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--nprogress-color, #2080f0);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--nprogress-color, #2080f0) 68%, transparent);
+  transition: background-color 0.25s ease;
+}
+
+#nprogress .peg {
+  position: absolute;
+  right: 0;
+  display: block;
+  width: 110px;
+  height: 100%;
+  opacity: 1;
+  box-shadow:
+    0 0 10px var(--nprogress-color, #2080f0),
+    0 0 5px var(--nprogress-color, #2080f0);
+  transform: rotate(3deg) translate(0, -1px);
+}
+
+html.dark #nprogress .bar {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--nprogress-color, #2080f0) 82%, transparent);
+}
