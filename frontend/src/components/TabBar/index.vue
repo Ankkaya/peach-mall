@@ -1,12 +1,14 @@
 <template>
-  <div class="tab-bar bg-container border-b border-gray-200 dark:border-gray-700 transition-theme">
-    <div ref="tabListRef" class="tab-list layout-scrollbar flex items-center px-2 py-1 h-10 overflow-x-auto overflow-y-hidden">
+  <div
+    class="tab-bar tab-bar--button bg-container border-b border-gray-200 dark:border-gray-700 transition-theme"
+  >
+    <div ref="tabListRef" class="tab-list layout-scrollbar flex items-center px-2 py-1 overflow-x-auto overflow-y-hidden">
       <div
         v-for="tab in tabs"
         :key="tab.key"
         :data-tab-key="tab.key"
         :class="[
-          'tab-item flex items-center px-3 py-0.5 mr-1 rounded cursor-pointer text-sm select-none whitespace-nowrap transition-all',
+          'tab-item flex items-center px-3 py-0.5 mr-1 rounded cursor-pointer select-none whitespace-nowrap transition-all',
           tab.fixed ? 'tab-item--fixed' : 'tab-item--draggable',
           { 'tab-item--active': tab.key === activeTab },
           getDropTargetClass(tab.key),
@@ -17,6 +19,9 @@
         @click="handleClick(tab)"
         @contextmenu.prevent="handleContextMenu($event, tab)"
       >
+        <span v-if="resolveTabIcon(tab)" class="tab-item__icon" aria-hidden="true">
+          <component :is="resolveTabIcon(tab)" />
+        </span>
         <span class="tab-item__label">{{ tab.title }}</span>
         <span v-if="!tab.fixed" class="close-slot">
           <n-icon
@@ -49,7 +54,7 @@ import { useRouter } from 'vue-router'
 import { useTabStore } from '@/store/modules/tab'
 import { CloseOutline, RefreshOutline, CloseCircleOutline, ArrowForwardOutline } from '@vicons/ionicons5'
 import { NIcon } from 'naive-ui'
-import type { DropdownOption } from 'naive-ui'
+import type { DropdownOption, MenuOption } from 'naive-ui'
 import type { Tab, TabScope } from '@/store/modules/tab'
 import {
   Sortable,
@@ -61,7 +66,12 @@ import {
 
 const router = useRouter()
 const tabStore = useTabStore()
-const props = defineProps<{ scope: TabScope }>()
+const props = withDefaults(defineProps<{
+  scope: TabScope
+  menuOptions?: MenuOption[]
+}>(), {
+  menuOptions: () => [],
+})
 const tabs = computed(() => tabStore.tabsFor(props.scope))
 const activeTab = computed(() => tabStore.activeTabFor(props.scope))
 const tabListRef = ref<HTMLElement | null>(null)
@@ -69,6 +79,21 @@ let sortableInstance: Sortable | null = null
 const dragTargetKey = ref<string | null>(null)
 const dragInsertAfter = ref(false)
 const draggingTabKey = ref<string | null>(null)
+
+const tabIconMap = computed(() => {
+  const map = new Map<string, MenuOption['icon']>()
+  const visit = (options: MenuOption[]) => {
+    options.forEach(option => {
+      const key = String(option.key ?? '')
+      if (key.startsWith('/') && option.icon) map.set(key, option.icon)
+      if (option.children?.length) visit(option.children)
+    })
+  }
+  visit(props.menuOptions)
+  return map
+})
+
+const resolveTabIcon = (tab: Tab) => tabIconMap.value.get(tab.path.split('?')[0])
 
 // 右键菜单
 const showContextMenu = ref(false)
@@ -319,7 +344,7 @@ onBeforeUnmount(() => {
 .tab-bar {
   flex-shrink: 0;
   box-sizing: border-box;
-  height: 40px; /* 固定高度 */
+  height: 40px;
   min-height: 40px;
   max-height: 40px;
   overflow: hidden;
@@ -358,6 +383,7 @@ onBeforeUnmount(() => {
   position: relative;
   flex-shrink: 0; /* 防止标签被压缩 */
   min-height: 24px;
+  gap: 7px;
   transition:
     transform 0.18s ease,
     box-shadow 0.18s ease,
@@ -365,8 +391,33 @@ onBeforeUnmount(() => {
     color 0.18s ease;
 }
 
+.tab-item__icon { width: 17px; height: 17px; flex: 0 0 17px; display: inline-grid; place-items: center; font-size: 17px; }
+.tab-item__icon :deep(.n-icon) { font-size: 17px; }
+
+.tab-bar--chrome .tab-item { border-radius: 8px 8px 3px 3px; }
+.tab-bar--chrome .tab-item--active::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .78);
+}
+.tab-bar--button .tab-list { gap: 4px; }
+.tab-bar--button .tab-item {
+  margin-right: 0;
+  border: 1px solid color-mix(in srgb, rgb(var(--base-text-color)) 12%, transparent);
+  border-radius: var(--platform-radius, 8px);
+  background: transparent;
+}
+.tab-bar--button .tab-item--active { border-color: rgb(var(--primary-color)); background: rgb(var(--primary-color)); }
+
 .tab-item__label {
   min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
 }
 
 .tab-item--draggable {

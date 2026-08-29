@@ -1,16 +1,17 @@
-import { computed, effectScope, onScopeDispose, ref, toRefs, watch } from 'vue';
-import type { Ref } from 'vue';
+import { computed, effectScope, onScopeDispose, reactive, toRefs, watch } from 'vue';
 import { usePreferredColorScheme } from '@vueuse/core';
 import { defineStore } from 'pinia';
 import { localStg } from '@/utils/storage';
+import { createDefaultThemeSettings } from '@/theme/settings';
 import {
   initThemeSettings,
   toggleAuxiliaryColorModes,
   toggleCssDarkMode,
   createThemeToken,
   addThemeCssVarsToGlobal,
-  getNaiveTheme
+  getNaiveTheme,
 } from './shared';
+import { getPaletteColorByNumber } from '@/utils/theme-color';
 
 export const useThemeStore = defineStore('theme', () => {
   const scope = effectScope();
@@ -19,42 +20,41 @@ export const useThemeStore = defineStore('theme', () => {
   const osTheme = usePreferredColorScheme();
 
   // 主题设置
-  const settings: Ref<App.Theme.ThemeSetting> = ref(initThemeSettings());
+  const settings = reactive<App.Theme.ThemeSetting>(initThemeSettings());
 
   // 是否为暗黑模式（计算属性）
   const darkMode = computed(() => {
-    if (settings.value.themeScheme === 'auto') {
+    if (settings.themeScheme === 'auto') {
       return osTheme.value === 'dark';
     }
-    return settings.value.themeScheme === 'dark';
+    return settings.themeScheme === 'dark';
   });
 
   // 灰度模式
-  const grayscaleMode = computed(() => settings.value.grayscale);
+  const grayscaleMode = computed(() => settings.grayscale);
 
   // 色弱模式
-  const colourWeaknessMode = computed(() => settings.value.colourWeakness);
+  const colourWeaknessMode = computed(() => settings.colourWeakness);
 
   // 主题颜色
   const themeColors = computed<App.Theme.ThemeColor>(() => {
-    const { themeColor, otherColor } = settings.value;
+    const { themeColor, otherColor, isInfoFollowPrimary } = settings;
     return {
       primary: themeColor,
-      ...otherColor
+      ...otherColor,
+      info: isInfoFollowPrimary ? themeColor : otherColor.info,
     };
   });
 
-  // Naive UI 主题配置
-  const platformBorderRadius = ref(8);
-
-  const naiveTheme = computed(() => getNaiveTheme(themeColors.value, platformBorderRadius.value));
+  const naiveTheme = computed(() => getNaiveTheme(themeColors.value, settings.borderRadius, settings.recommendColor));
+  const settingsJson = computed(() => JSON.stringify(settings, null, 2));
 
   /**
    * 设置主题模式
    * @param themeScheme 'light' | 'dark' | 'auto'
    */
   function setThemeScheme(themeScheme: ThemeScheme) {
-    settings.value.themeScheme = themeScheme;
+    settings.themeScheme = themeScheme;
     // 立即应用暗黑模式变化
     toggleCssDarkMode(darkMode.value);
   }
@@ -64,7 +64,7 @@ export const useThemeStore = defineStore('theme', () => {
    */
   function toggleThemeScheme() {
     const themeSchemes: ThemeScheme[] = ['light', 'dark', 'auto'];
-    const index = themeSchemes.findIndex(item => item === settings.value.themeScheme);
+    const index = themeSchemes.findIndex(item => item === settings.themeScheme);
     const nextIndex = index === themeSchemes.length - 1 ? 0 : index + 1;
     setThemeScheme(themeSchemes[nextIndex]);
   }
@@ -73,27 +73,59 @@ export const useThemeStore = defineStore('theme', () => {
    * 设置灰度模式
    */
   function setGrayscale(isGrayscale: boolean) {
-    settings.value.grayscale = isGrayscale;
-    toggleAuxiliaryColorModes(isGrayscale, settings.value.colourWeakness);
+    settings.grayscale = isGrayscale;
+    toggleAuxiliaryColorModes(isGrayscale, settings.colourWeakness);
   }
 
   /**
    * 设置色弱模式
    */
   function setColourWeakness(isColourWeakness: boolean) {
-    settings.value.colourWeakness = isColourWeakness;
-    toggleAuxiliaryColorModes(settings.value.grayscale, isColourWeakness);
+    settings.colourWeakness = isColourWeakness;
+    toggleAuxiliaryColorModes(settings.grayscale, isColourWeakness);
   }
 
-  /** 应用由运维端统一下发的品牌色和组件圆角。 */
-  function setPlatformAppearance(themeColor: string, borderRadius: number) {
-    settings.value.themeColor = themeColor;
-    platformBorderRadius.value = borderRadius;
+  function setRecommendColor(value: boolean) {
+    settings.recommendColor = value;
+  }
+
+  function setInfoFollowPrimary(value: boolean) {
+    settings.isInfoFollowPrimary = value;
+  }
+
+  function updateThemeColor(key: App.Theme.ThemeColorKey, color: string) {
+    const colorValue = settings.recommendColor
+      ? getPaletteColorByNumber(color, 500, true)
+      : color;
+    if (key === 'primary') {
+      settings.themeColor = colorValue;
+      return;
+    }
+    settings.otherColor[key] = colorValue;
+  }
+
+  function resetStore() {
+    Object.assign(settings, createDefaultThemeSettings());
   }
 
   /** 缓存主题设置 */
   function cacheThemeSettings() {
-    localStg.set('themeSettings', settings.value);
+    localStg.set('themeSettings', settings);
+  }
+
+  function applyUiSettings() {
+    const spacing = {
+      compact: { page: 12, gap: 8, control: 30 },
+      comfortable: { page: 16, gap: 12, control: 34 },
+      spacious: { page: 20, gap: 16, control: 38 },
+    }[settings.density];
+    const root = document.documentElement;
+    root.style.fontSize = `${settings.fontSize}px`;
+    root.style.setProperty('--page-spacing', `${spacing.page}px`);
+    root.style.setProperty('--component-gap', `${spacing.gap}px`);
+    root.style.setProperty('--control-height', `${spacing.control}px`);
+    root.style.setProperty('--platform-radius', `${settings.borderRadius}px`);
+    root.dataset.density = settings.density;
   }
 
   // ========== 初始化 ==========
@@ -104,8 +136,9 @@ export const useThemeStore = defineStore('theme', () => {
     
     // 立即设置 CSS 变量
     const colors = themeColors.value;
-    const { lightVars, darkVars } = createThemeToken(colors);
+    const { lightVars, darkVars } = createThemeToken(colors, settings.recommendColor);
     addThemeCssVarsToGlobal(lightVars, darkVars);
+    applyUiSettings();
   }
 
   // ========== 副作用监听 ==========
@@ -128,13 +161,20 @@ export const useThemeStore = defineStore('theme', () => {
 
     // 监听主题颜色变化，更新 CSS 变量
     watch(
-      themeColors,
-      (val) => {
-        const { lightVars, darkVars } = createThemeToken(val);
+      [themeColors, () => settings.recommendColor],
+      ([colors]) => {
+        const { lightVars, darkVars } = createThemeToken(colors, settings.recommendColor);
         addThemeCssVarsToGlobal(lightVars, darkVars);
       },
       { deep: true }
     );
+
+    watch(
+      () => [settings.fontSize, settings.density, settings.borderRadius],
+      applyUiSettings,
+    );
+
+    watch(settings, cacheThemeSettings, { deep: true });
   });
 
   // 页面关闭时缓存设置
@@ -147,15 +187,20 @@ export const useThemeStore = defineStore('theme', () => {
   });
 
   return {
-    ...toRefs(settings.value),
+    ...toRefs(settings),
     darkMode,
     themeColors,
     naiveTheme,
+    settingsJson,
     setThemeScheme,
     toggleThemeScheme,
     setGrayscale,
     setColourWeakness,
-    setPlatformAppearance,
+    setRecommendColor,
+    setInfoFollowPrimary,
+    updateThemeColor,
+    resetStore,
+    cacheThemeSettings,
     init
   };
 });

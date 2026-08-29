@@ -8,9 +8,9 @@
     :search-options="searchMenuOptions"
     :breadcrumbs="breadcrumbs"
     :dropdown-options="dropdownOptions"
-    :navigation-mode="navigationMode"
     :module-options="moduleOptions"
     :active-module="activeModule"
+    show-header-module-switcher
     :user-name="user?.name || user?.username || ''"
     :avatar-url="userAvatarUrl"
     @menu-select="handleMenuSelect"
@@ -65,7 +65,7 @@ import { computed, h, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NIcon, useMessage } from 'naive-ui'
 import type { FormInst, FormRules, MenuOption } from 'naive-ui'
-import { MenuOutline } from '@vicons/ionicons5'
+import { ListOutline } from '@vicons/ionicons5'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useAuthStore } from '@/store'
@@ -77,14 +77,14 @@ import { getTenantId, normalizeTenantId, setTenantId } from '@/utils/tenant'
 import { updateCurrentUser } from '@/api/user'
 import { isTenantNavigationPath } from '@/utils/platform-navigation'
 import { OBSERVABILITY_MODE, isObservabilityPathAvailable } from '@/observability/observability-mode'
-import { usePlatformAppearanceStore } from '@/store/modules/platform-appearance'
+import { useThemeStore } from '@/store/modules/theme'
 import { findFirstMenuPath, findModuleForPath, getBusinessModules } from '@/utils/tenant-modules'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const tabStore = useTabStore()
-const appearanceStore = usePlatformAppearanceStore()
+const themeStore = useThemeStore()
 const message = useMessage()
 const profileDialogVisible = ref(false)
 const profileEditing = ref(false)
@@ -107,7 +107,7 @@ const userAvatarUrl = computed(() => resolveFileUrl(user.value?.avatarUrl))
 const userRoleNames = computed(() => authStore.user?.roles?.map(role => role.name).filter(Boolean).join('、') || '')
 const activeMenu = computed(() => route.path)
 const activeModule = ref('')
-const navigationMode = computed(() => appearanceStore.appearance.navigationMode)
+const navigationMode = computed(() => themeStore.layout.mode === 'vertical-mix' ? 'module' : 'all')
 
 const breadcrumbs = computed<AppBreadcrumbItem[]>(() => {
   if (route.path === '/dashboard') {
@@ -119,14 +119,14 @@ const breadcrumbs = computed<AppBreadcrumbItem[]>(() => {
   }
   return route.matched
     .filter(record => record.meta?.title && !record.meta?.hidden)
-    .map(record => ({ title: String(record.meta.title), path: record.path, icon: 'material-symbols:menu' }))
+    .map(record => ({ title: String(record.meta.title), path: record.path, icon: 'material-symbols:list-alt-outline' }))
 })
 
 const renderIcon = (menu?: Pick<Menu, 'icon' | 'iconUrl'>) => {
   if (menu?.iconUrl || menu?.icon) {
     return () => h(AppIcon, { icon: menu.icon, iconUrl: menu.iconUrl, size: 18, alt: menu.icon })
   }
-  return () => h(NIcon, null, { default: () => h(MenuOutline) })
+  return () => h(NIcon, null, { default: () => h(ListOutline) })
 }
 
 const isVisibleMenu = (menu: Menu) => (
@@ -152,6 +152,7 @@ const moduleOptions = computed(() => businessModules.value.map(module => ({
   label: module.name,
   icon: module.icon,
   iconUrl: module.iconUrl,
+  children: (module.children || []).filter(isVisibleMenu).map(mapMenuToOption),
 })))
 
 const menuOptions = computed<MenuOption[]>(() => {

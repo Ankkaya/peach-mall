@@ -8,7 +8,6 @@ import {
   isFullObservabilityEnabled,
 } from './observability/observability-mode'
 import { useThemeStore } from './store/modules/theme'
-import { usePlatformAppearanceStore } from './store/modules/platform-appearance'
 import './styles/reset.css'
 import 'nprogress/nprogress.css'
 import './styles/nprogress.css'
@@ -33,7 +32,6 @@ async function bootstrap() {
   // 初始化主题（必须在 mount 之前，确保 CSS 变量先设置好）
   const themeStore = useThemeStore()
   themeStore.init()
-  await usePlatformAppearanceStore().loadPublic()
 
   app.mount('#app')
 }

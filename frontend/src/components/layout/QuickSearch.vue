@@ -2,7 +2,7 @@
   <n-tooltip trigger="hover">
     <template #trigger>
       <n-button quaternary circle aria-label="快捷搜索" aria-keyshortcuts="Control+K Meta+K" @click="open">
-        <template #icon><AppIcon icon="material-symbols:search" :size="20" /></template>
+        <template #icon><n-icon :size="20"><search-outline /></n-icon></template>
       </n-button>
     </template>
     快捷搜索 <span class="shortcut-hint">Ctrl K</span>
@@ -25,7 +25,7 @@
       placeholder="搜索菜单、页面或功能"
       @keydown="handleKeydown"
     >
-      <template #prefix><AppIcon icon="material-symbols:search" :size="20" /></template>
+      <template #prefix><n-icon :size="20"><search-outline /></n-icon></template>
     </n-input>
 
     <div class="quick-search-results layout-scrollbar">
@@ -39,7 +39,9 @@
         @mouseenter="activeIndex = index"
         @click="select(option)"
       >
-        <span class="quick-search-result__icon"><AppIcon icon="material-symbols:arrow-outward-rounded" :size="18" /></span>
+        <span class="quick-search-result__icon" aria-hidden="true">
+          <component v-if="option.icon" :is="option.icon" />
+        </span>
         <span class="quick-search-result__content">
           <strong>{{ option.label }}</strong>
           <small>{{ option.trail }}</small>
@@ -61,9 +63,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { InputInst, MenuOption } from 'naive-ui'
-import AppIcon from '@/components/common/AppIcon.vue'
+import { SearchOutline } from '@vicons/ionicons5'
 
-type SearchOption = { key: string; label: string; trail: string; source: MenuOption }
+type SearchOption = {
+  key: string
+  label: string
+  trail: string
+  icon?: MenuOption['icon']
+  source: MenuOption
+}
 
 const props = defineProps<{ options: MenuOption[] }>()
 const emit = defineEmits<{ select: [key: string | number, item: MenuOption] }>()
@@ -89,7 +97,9 @@ function flattenOptions(options: MenuOption[], parents: string[] = []): SearchOp
     const trail = [...parents, label]
     if (option.children?.length) return flattenOptions(option.children, trail)
     const key = String(option.key ?? '')
-    return key.startsWith('/') ? [{ key, label, trail: parents.join(' / ') || '首页', source: option }] : []
+    return key.startsWith('/')
+      ? [{ key, label, trail: parents.join(' / ') || '首页', icon: option.icon, source: option }]
+      : []
   })
 }
 

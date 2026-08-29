@@ -3,12 +3,49 @@ export const themeSettings: App.Theme.ThemeSetting = {
   themeScheme: 'dark',
   grayscale: false,
   colourWeakness: false,
+  recommendColor: false,
+  isInfoFollowPrimary: false,
   themeColor: '#18A058',
   otherColor: {
     info: '#2080F0',
     success: '#18A058',
     warning: '#F0A020',
     error: '#D03050'
+  },
+  fontSize: 14,
+  density: 'comfortable',
+  dialogStyle: 'adaptive',
+  borderRadius: 8,
+  layout: {
+    mode: 'vertical',
+    scrollMode: 'content',
+  },
+  page: {
+    animate: true,
+    animateMode: 'fade-slide',
+  },
+  header: {
+    height: 64,
+    breadcrumb: {
+      visible: true,
+      showIcon: true,
+    },
+  },
+  tab: {
+    visible: true,
+    cache: true,
+  },
+  fixedHeaderAndTab: true,
+  sider: {
+    inverted: false,
+    width: 208,
+    collapsedWidth: 64,
+    mixWidth: 76,
+    mixChildMenuWidth: 200,
+  },
+  watermark: {
+    visible: false,
+    text: 'Peach Mall',
   },
   tokens: {
     light: {
@@ -40,6 +77,10 @@ export const themeSettings: App.Theme.ThemeSetting = {
     }
   }
 };
+
+export function createDefaultThemeSettings(): App.Theme.ThemeSetting {
+  return JSON.parse(JSON.stringify(themeSettings)) as App.Theme.ThemeSetting;
+}
 
 /** 主题色板生成配置 */
 export const colorPaletteConfig = {

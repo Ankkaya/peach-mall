@@ -2,12 +2,65 @@ import type { GlobalThemeOverrides } from 'naive-ui';
 import { DARK_CLASS } from '@/constants/app';
 import { toggleHtmlClass } from '@/utils/common';
 import { localStg } from '@/utils/storage';
-import { themeSettings } from '@/theme/settings';
+import { createDefaultThemeSettings } from '@/theme/settings';
+import { addColorAlpha, getColorPalette, getPaletteColorByNumber } from '@/utils/theme-color';
+
+const THEME_SETTINGS_VERSION = 2;
 
 /** 初始化主题设置 */
 export function initThemeSettings(): App.Theme.ThemeSetting {
   const localSettings = localStg.get<App.Theme.ThemeSetting>('themeSettings');
-  return localSettings || themeSettings;
+  const defaults = createDefaultThemeSettings();
+  const isLegacySettings = localStg.get<number>('themeSettingsVersion') !== THEME_SETTINGS_VERSION;
+  localStg.set('themeSettingsVersion', THEME_SETTINGS_VERSION);
+  if (!localSettings) return defaults;
+
+  return {
+    ...defaults,
+    ...localSettings,
+    otherColor: { ...defaults.otherColor, ...localSettings.otherColor },
+    layout: {
+      ...defaults.layout,
+      ...localSettings.layout,
+      mode: !isLegacySettings && localSettings.layout?.mode === 'vertical-mix' ? 'vertical-mix' : 'vertical',
+    },
+    page: { ...defaults.page, ...localSettings.page },
+    header: {
+      ...defaults.header,
+      ...localSettings.header,
+      breadcrumb: { ...defaults.header.breadcrumb, ...localSettings.header?.breadcrumb },
+    },
+    tab: {
+      visible: localSettings.tab?.visible ?? defaults.tab.visible,
+      cache: localSettings.tab?.cache ?? defaults.tab.cache,
+    },
+    sider: {
+      inverted: localSettings.sider?.inverted ?? defaults.sider.inverted,
+      width: localSettings.sider?.width ?? defaults.sider.width,
+      collapsedWidth: localSettings.sider?.collapsedWidth ?? defaults.sider.collapsedWidth,
+      mixWidth: localSettings.sider?.mixWidth ?? defaults.sider.mixWidth,
+      mixChildMenuWidth: localSettings.sider?.mixChildMenuWidth ?? defaults.sider.mixChildMenuWidth,
+    },
+    watermark: { ...defaults.watermark, ...localSettings.watermark },
+    tokens: {
+      light: {
+        colors: { ...defaults.tokens.light.colors, ...localSettings.tokens?.light?.colors },
+        boxShadow: { ...defaults.tokens.light.boxShadow, ...localSettings.tokens?.light?.boxShadow },
+      },
+      dark: {
+        colors: {
+          ...defaults.tokens.light.colors,
+          ...defaults.tokens.dark?.colors,
+          ...localSettings.tokens?.dark?.colors,
+        },
+        boxShadow: {
+          ...defaults.tokens.light.boxShadow,
+          ...defaults.tokens.dark?.boxShadow,
+          ...localSettings.tokens?.dark?.boxShadow,
+        },
+      },
+    },
+  };
 }
 
 /** 切换 CSS 暗黑模式 */
@@ -50,24 +103,10 @@ function hexToRgb(hex: string): [number, number, number] {
  * @param hex 主题色 hex 值
  * @returns 色阶映射对象
  */
-function generatePrimaryPalette(hex: string): Record<number, string> {
-  const [r, g, b] = hexToRgb(hex);
-  
-  // 生成色阶：50-900
-  const palette: Record<number, string> = {
-    50: `${r + (255 - r) * 0.9} ${g + (255 - g) * 0.9} ${b + (255 - b) * 0.9}`,
-    100: `${r + (255 - r) * 0.8} ${g + (255 - g) * 0.8} ${b + (255 - b) * 0.8}`,
-    200: `${r + (255 - r) * 0.6} ${g + (255 - g) * 0.6} ${b + (255 - b) * 0.6}`,
-    300: `${r + (255 - r) * 0.4} ${g + (255 - g) * 0.4} ${b + (255 - b) * 0.4}`,
-    400: `${r + (255 - r) * 0.2} ${g + (255 - g) * 0.2} ${b + (255 - b) * 0.2}`,
-    500: `${r} ${g} ${b}`,
-    600: `${Math.floor(r * 0.8)} ${Math.floor(g * 0.8)} ${Math.floor(b * 0.8)}`,
-    700: `${Math.floor(r * 0.6)} ${Math.floor(g * 0.6)} ${Math.floor(b * 0.6)}`,
-    800: `${Math.floor(r * 0.4)} ${Math.floor(g * 0.4)} ${Math.floor(b * 0.4)}`,
-    900: `${Math.floor(r * 0.2)} ${Math.floor(g * 0.2)} ${Math.floor(b * 0.2)}`,
-  };
-  
-  return palette;
+function generateColorPalette(hex: string, recommended = false): Record<number, string> {
+  return Object.fromEntries(
+    [...getColorPalette(hex, recommended)].map(([number, color]) => [number, hexToRgbVar(color)]),
+  );
 }
 
 /**
@@ -85,42 +124,32 @@ function hexToRgbVar(hex: string): string {
  * @param colors 主题颜色配置
  * @returns 亮色和暗色主题 token
  */
-export function createThemeToken(colors: App.Theme.ThemeColor) {
-  const { light, dark } = themeSettings.tokens;
-
-  // 生成主题色色阶
-  const primaryPalette = generatePrimaryPalette(colors.primary);
-  const infoRgb = hexToRgbVar(colors.info);
-  const successRgb = hexToRgbVar(colors.success);
-  const warningRgb = hexToRgbVar(colors.warning);
-  const errorRgb = hexToRgbVar(colors.error);
+export function createThemeToken(colors: App.Theme.ThemeColor, recommended = false) {
+  const { light, dark } = createDefaultThemeSettings().tokens;
+  const colorKeys = Object.keys(colors) as App.Theme.ThemeColorKey[];
+  const palettes = Object.fromEntries(
+    colorKeys.map(key => [key, generateColorPalette(colors[key], recommended)]),
+  ) as Record<App.Theme.ThemeColorKey, Record<number, string>>;
+  const paletteVars = Object.fromEntries(
+    colorKeys.flatMap(key => {
+      const palette = palettes[key];
+      return [
+        [`--${key}-color`, palette[500]],
+        ...Object.entries(palette).map(([number, value]) => [`--${key}-${number}-color`, value]),
+      ];
+    }),
+  );
 
   // 构建 CSS 变量对象
   const buildCssVars = (isDark = false) => {
     const tokenSource = isDark ? { ...light, ...dark } : light;
     
     return {
-      // 主题色色阶
-      '--primary-color': primaryPalette[500],
-      '--primary-50-color': primaryPalette[50],
-      '--primary-100-color': primaryPalette[100],
-      '--primary-200-color': primaryPalette[200],
-      '--primary-300-color': primaryPalette[300],
-      '--primary-400-color': primaryPalette[400],
-      '--primary-500-color': primaryPalette[500],
-      '--primary-600-color': primaryPalette[600],
-      '--primary-700-color': primaryPalette[700],
-      '--primary-800-color': primaryPalette[800],
-      '--primary-900-color': primaryPalette[900],
-      
-      // 功能色
-      '--info-color': infoRgb,
-      '--success-color': successRgb,
-      '--warning-color': warningRgb,
-      '--error-color': errorRgb,
+      // 与参考项目一致：主色和四种功能色都生成 50-950 完整色阶
+      ...paletteVars,
       
       // 进度条颜色（使用主题色）
-      '--nprogress-color': primaryPalette[500],
+      '--nprogress-color': palettes.primary[500],
       
       // 背景色
       '--container-bg-color': tokenSource.colors.container,
@@ -182,52 +211,17 @@ type NaiveColorKey = `${keyof App.Theme.ThemeColor}Color${NaiveColorScene}`;
 type NaiveThemeColor = Partial<Record<NaiveColorKey, string>>;
 
 /**
- * 调整颜色亮度
- * @param hex 十六进制颜色
- * @param factor 调整因子 (0-1)，小于1变暗，大于1变亮
- * @returns 调整后的 hex 颜色
- */
-function adjustColorBrightness(hex: string, factor: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  
-  if (factor < 1) {
-    // 变暗
-    const newR = Math.floor(r * factor);
-    const newG = Math.floor(g * factor);
-    const newB = Math.floor(b * factor);
-    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-  } else {
-    // 变亮
-    const newR = Math.min(255, Math.floor(r + (255 - r) * (factor - 1)));
-    const newG = Math.min(255, Math.floor(g + (255 - g) * (factor - 1)));
-    const newB = Math.min(255, Math.floor(b + (255 - b) * (factor - 1)));
-    return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-  }
-}
-
-/**
- * 添加透明度到颜色
- * @param hex 十六进制颜色
- * @param alpha 透明度 0-1
- * @returns rgba 字符串
- */
-function addColorAlpha(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/**
  * 获取 Naive UI 颜色配置
  * @param colors 主题颜色
  * @returns Naive UI 主题颜色配置
  */
-function getNaiveThemeColors(colors: App.Theme.ThemeColor): NaiveThemeColor {
+function getNaiveThemeColors(colors: App.Theme.ThemeColor, recommended = false): NaiveThemeColor {
   // 定义颜色场景处理器
   const colorActions: { scene: NaiveColorScene; handler: (color: string) => string }[] = [
     { scene: '', handler: (color) => color },                                    // 基础色
     { scene: 'Suppl', handler: (color) => color },                               // 补充色
-    { scene: 'Hover', handler: (color) => adjustColorBrightness(color, 1.2) },   // 悬停色（变亮）
-    { scene: 'Pressed', handler: (color) => adjustColorBrightness(color, 0.8) }, // 按下色（变暗）
+    { scene: 'Hover', handler: (color) => getPaletteColorByNumber(color, 500, recommended) },
+    { scene: 'Pressed', handler: (color) => getPaletteColorByNumber(color, 700, recommended) },
     { scene: 'Active', handler: (color) => addColorAlpha(color, 0.1) }           // 激活色（带透明度）
   ];
 
@@ -250,7 +244,7 @@ function getNaiveThemeColors(colors: App.Theme.ThemeColor): NaiveThemeColor {
  * @param colors 主题颜色
  * @returns GlobalThemeOverrides 配置对象
  */
-export function getNaiveTheme(colors: App.Theme.ThemeColor, borderRadius = 8): GlobalThemeOverrides {
+export function getNaiveTheme(colors: App.Theme.ThemeColor, borderRadius = 8, recommended = false): GlobalThemeOverrides {
   const { primary: colorLoading } = colors;
   const radius = `${borderRadius}px`;
   const smallRadius = `${Math.max(2, borderRadius - 2)}px`;
@@ -258,7 +252,7 @@ export function getNaiveTheme(colors: App.Theme.ThemeColor, borderRadius = 8): G
   const theme: GlobalThemeOverrides = {
     // 通用配置（颜色、圆角）
     common: {
-      ...getNaiveThemeColors(colors),
+      ...getNaiveThemeColors(colors, recommended),
       borderRadius: radius,
       borderRadiusSmall: smallRadius,
     },

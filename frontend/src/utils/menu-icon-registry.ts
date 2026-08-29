@@ -17,8 +17,8 @@ import {
   GiftOutline,
   HomeOutline,
   LogInOutline,
+  ListOutline,
   MegaphoneOutline,
-  MenuOutline,
   NotificationsOutline,
   OptionsOutline,
   PeopleOutline,
@@ -48,7 +48,8 @@ const iconRegistry: Record<string, Component> = {
   'material-symbols:person-outline': PersonOutline,
   'material-symbols:person-pin-circle-outline': PersonOutline,
   'material-symbols:groups-outline': PeopleOutline,
-  'material-symbols:menu': MenuOutline,
+  'material-symbols:menu': ListOutline,
+  'material-symbols:list-alt-outline': ListOutline,
   'material-symbols:print': PrintOutline,
   'material-symbols:print-outline': PrintOutline,
   'material-symbols:print-connect': PrintOutline,
@@ -103,6 +104,7 @@ const iconRegistry: Record<string, Component> = {
   'ion:pricetags-outline': PricetagsOutline,
   'ion:pulse-outline': PulseOutline,
   'ion:log-in-outline': LogInOutline,
+  'ion:list-outline': ListOutline,
   'ion:alert-circle-outline': AlertCircleOutline,
   'ion:notifications-outline': NotificationsOutline,
   'ion:archive-outline': ArchiveOutline,
@@ -141,7 +143,7 @@ const aliases: Record<string, string> = {
   person: 'material-symbols:person-outline',
   peoples: 'material-symbols:groups-outline',
   people: 'material-symbols:groups-outline',
-  menu: 'material-symbols:menu',
+  menu: 'material-symbols:list-alt-outline',
   home: 'material-symbols:home-outline',
   printer: 'material-symbols:print-outline',
   'print-template': 'material-symbols:print-outline',
@@ -182,6 +184,6 @@ export function hasMenuIcon(icon?: string | null): boolean {
   return Boolean(iconRegistry[normalizeMenuIconToken(icon)])
 }
 
-export function resolveMenuIcon(icon?: string | null): Component {
-  return iconRegistry[normalizeMenuIconToken(icon)] ?? MenuOutline
+export function resolveMenuIcon(icon?: string | null): Component | null {
+  return iconRegistry[normalizeMenuIconToken(icon)] ?? null
 }

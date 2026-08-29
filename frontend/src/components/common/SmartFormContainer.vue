@@ -36,7 +36,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { usePlatformAppearanceStore } from '@/store/modules/platform-appearance'
+import { useThemeStore } from '@/store/modules/theme'
 
 const props = withDefaults(defineProps<{
   show: boolean
@@ -53,10 +53,10 @@ const emit = defineEmits<{
   'update:show': [value: boolean]
 }>()
 
-const appearanceStore = usePlatformAppearanceStore()
+const themeStore = useThemeStore()
 const useDrawer = computed(() => {
-  if (appearanceStore.dialogStyle === 'drawer') return true
-  if (appearanceStore.dialogStyle === 'modal') return false
+  if (themeStore.dialogStyle === 'drawer') return true
+  if (themeStore.dialogStyle === 'modal') return false
   return props.formItemCount > 5
 })
 const modalStyle = computed(() => ({ width: props.modalWidth }))

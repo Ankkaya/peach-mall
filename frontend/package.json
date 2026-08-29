@@ -18,6 +18,7 @@
     "@vicons/ionicons5": "^0.12.0",
     "@vueuse/core": "^14.3.0",
     "axios": "^1.6.8",
+    "colord": "2.9.3",
     "dayjs": "^1.11.10",
     "dtpweb": "^2.7.260512",
     "naive-ui": "^2.44.1",

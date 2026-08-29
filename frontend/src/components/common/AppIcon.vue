@@ -12,7 +12,7 @@
     :style="maskStyle"
     class="inline-block align-middle"
   />
-  <n-icon v-else :size="size" :color="color" class="align-middle">
+  <n-icon v-else-if="useLocalIcon" :size="size" :color="color" class="align-middle" :aria-label="altText">
     <component :is="iconComponent" />
   </n-icon>
 </template>
@@ -39,7 +39,7 @@ const props = withDefaults(defineProps<{
 })
 
 const iconComponent = computed(() => resolveMenuIcon(props.icon))
-const useLocalIcon = computed(() => hasMenuIcon(props.icon) || !props.iconUrl)
+const useLocalIcon = computed(() => hasMenuIcon(props.icon))
 const sizeStyle = computed(() => {
   const size = typeof props.size === 'number' ? `${props.size}px` : props.size
   return { width: size, height: size }

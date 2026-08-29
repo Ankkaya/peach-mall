@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { NButton, NTooltip, NIcon } from 'naive-ui';
-import { Sunny, Moon, Contrast } from '@vicons/ionicons5';
+import { ContrastOutline, MoonOutline, SunnyOutline } from '@vicons/ionicons5';
 
 interface Props {
   /** 当前主题模式 */
@@ -22,9 +22,9 @@ function handleSwitch() {
 
 // 图标和提示映射
 const themeMeta: Record<ThemeScheme, { icon: any; label: string }> = {
-  light: { icon: Sunny, label: '亮色模式' },
-  dark: { icon: Moon, label: '暗色模式' },
-  auto: { icon: Contrast, label: '跟随系统' }
+  light: { icon: SunnyOutline, label: '亮色模式' },
+  dark: { icon: MoonOutline, label: '暗色模式' },
+  auto: { icon: ContrastOutline, label: '跟随系统' }
 };
 
 const currentMeta = computed(() => themeMeta[props.themeScheme]);
@@ -33,7 +33,7 @@ const currentMeta = computed(() => themeMeta[props.themeScheme]);
 <template>
   <n-tooltip placement="bottom" trigger="hover">
     <template #trigger>
-      <n-button text @click="handleSwitch">
+      <n-button quaternary circle :aria-label="`${currentMeta.label}，点击切换`" @click="handleSwitch">
         <template #icon>
           <n-icon :component="currentMeta.icon" />
         </template>
